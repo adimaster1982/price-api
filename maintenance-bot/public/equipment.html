@@ -45,13 +45,21 @@
 <main>
   <section class="panel">
     <h2>העלאת דוח ציוד</h2>
-    <div class="muted" style="margin-bottom:8px">קובץ Excel (או CSV) עם העמודות: קבוצת ציוד · ציוד (מק"ט) · תיאור ציוד · מספר ציוד ברביב. העלאה מחליפה את הרשימה הקיימת. הקובץ נשמר רק בטלפון של הבוט.</div>
+    <div class="muted" style="margin-bottom:8px">אפשר להעלות שני קבצים (כל אחד בנפרד, המערכת מזהה לבד):<br>
+      1. <b>דוח ציוד</b> – קבוצת ציוד · ציוד (מק"ט) · תיאור ציוד · מספר ציוד ברביב.<br>
+      2. <b>קובץ מרכזי עבודה</b> (WorkCenterUpdateRelationships) – W/C · W/C Res · Description.<br>
+      העלאה מחליפה את הרשימה הקיימת מאותו סוג. הקבצים נשמרים רק בטלפון של הבוט.</div>
     <div class="row">
       <input type="file" id="file" accept=".xlsx,.csv">
       <button class="btn primary" id="upload">העלאה</button>
       <span id="msg" class="msg"></span>
     </div>
     <div class="muted" id="imported" style="margin-top:8px"></div>
+  </section>
+
+  <section class="panel">
+    <h2>מרכזי עבודה (טונז')</h2>
+    <div id="wcList" class="muted">עוד לא הועלה קובץ מרכזי עבודה</div>
   </section>
 
   <section class="tiles" id="tiles"></section>
@@ -70,7 +78,7 @@
 <script>
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const api = async (url, opts) => { const r = await fetch(url, opts); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; };
-let data = null, failures = {}, type = '';
+let data = null, failures = {}, type = '', wcOf = {};
 try { type = localStorage.getItem('eqtype') || ''; } catch {}
 
 function render() {
@@ -88,10 +96,11 @@ function render() {
   const el = document.getElementById('table');
   if (!total) { el.innerHTML = '<tr><td class="empty">עוד לא הועלתה רשימת ציוד</td></tr>'; return; }
   if (!rows.length) { el.innerHTML = '<tr><td class="empty">לא נמצא ציוד</td></tr>'; return; }
-  el.innerHTML = `<thead><tr><th>סוג</th><th class="num">מס' ציוד</th><th>מק"ט</th><th>תיאור</th><th class="num">תקלות (שנה)</th></tr></thead>
+  el.innerHTML = `<thead><tr><th>סוג</th><th class="num">מס' ציוד</th><th>מק"ט</th><th>תיאור</th><th>מרכז עבודה</th><th class="num">תקלות (שנה)</th></tr></thead>
     <tbody>${rows.map((i) => {
       const label = `${t[i.type]} ${i.number}`;
-      return `<tr><td>${esc(t[i.type])}</td><td class="num">${esc(i.number)}</td><td>${esc(i.sku)}</td><td>${esc(i.description)}</td><td class="num">${failures[label] || ''}</td></tr>`;
+      const wc = ['injection', 'robot'].includes(i.type) ? wcOf[i.number] || '' : '';
+      return `<tr><td>${esc(t[i.type])}</td><td class="num">${esc(i.number)}</td><td>${esc(i.sku)}</td><td>${esc(i.description)}</td><td>${esc(wc)}</td><td class="num">${failures[label] || ''}</td></tr>`;
     }).join('')}</tbody>`;
 }
 
@@ -99,6 +108,15 @@ async function load() {
   data = await api('/api/equipment');
   document.getElementById('imported').textContent = data.importedAt
     ? `הרשימה עודכנה: ${new Date(data.importedAt).toLocaleString('he-IL')}` : '';
+  wcOf = Object.fromEntries((data.workcenters || []).map((w) => [w.machine, w.wc]));
+  const groups = {};
+  for (const w of data.workcenters || []) (groups[w.wc] = groups[w.wc] || []).push(w.machine);
+  const names = Object.keys(groups).sort((a, b) => (parseInt(a.match(/\d+/)) * (/K/.test(a) ? 1000 : 1)) - (parseInt(b.match(/\d+/)) * (/K/.test(b) ? 1000 : 1)));
+  document.getElementById('wcList').innerHTML = names.length
+    ? `<div class="tablewrap"><table><thead><tr><th>מרכז עבודה</th><th class="num">מכונות</th><th>מספרי מכונות</th><th></th></tr></thead><tbody>${names.map((n) =>
+        `<tr><td><b>${esc(n)}</b></td><td class="num">${groups[n].length}</td><td style="white-space:normal">${groups[n].map(esc).join(' · ')}</td><td><a class="btn" title="ניתוח המכונות במרכז העבודה" href="/analysis.html?level=machine&days=365&wc=${encodeURIComponent(n)}">📊</a></td></tr>`).join('')}</tbody></table></div>
+       <div class="muted" style="margin-top:6px">עודכן: ${new Date(data.workcentersImportedAt).toLocaleString('he-IL')}</div>`
+    : 'עוד לא הועלה קובץ מרכזי עבודה';
   const a = await api('/api/analysis?days=365');
   failures = Object.fromEntries(a.machines.map((m) => [m.machine, m.failures]));
   render();
@@ -112,7 +130,8 @@ document.getElementById('upload').onclick = async () => {
   msg.className = 'msg'; msg.textContent = 'מעלה…';
   try {
     const r = await api('/api/equipment/import', { method: 'POST', body: f });
-    msg.className = 'msg ok'; msg.textContent = `✅ נטענו ${r.imported} פריטי ציוד`;
+    msg.className = 'msg ok';
+    msg.textContent = r.kind === 'workcenters' ? `✅ נטענו ${r.imported} מכונות ב-${r.workCenters} מרכזי עבודה` : `✅ נטענו ${r.imported} פריטי ציוד`;
     await load();
   } catch (e) { msg.className = 'msg bad'; msg.textContent = '❌ ' + e.message; }
 };

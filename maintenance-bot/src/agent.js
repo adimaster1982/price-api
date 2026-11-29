@@ -112,7 +112,9 @@ export function createAgent({ store, classify, logger = console, recentSize = 8,
     const fields = {};
     if (ticket.title.length <= 30 && !ticket.title.includes(text)) fields.title = `${ticket.title} – ${text}`.slice(0, 120);
     const combined = `${ticket.title} ${text}`;
-    if (!ticket.category || ticket.category === 'other') fields.category = categorize(combined);
+    if (!ticket.category || ['other', 'machine_general'].includes(ticket.category)) {
+      fields.category = categorize(combined, { eqType: ticket.eq_type, machine: ticket.machine });
+    }
     if (decision?.priority === 'urgent' && ticket.priority !== 'urgent') fields.priority = 'urgent';
     if (Object.keys(fields).length) store.updateTicket(ticket.id, fields, msg.sender);
     // "452 תקלה במכונה" + "הרובוט לא מוציא" -> the robot of machine 452.
@@ -286,7 +288,7 @@ export function createAgent({ store, classify, logger = console, recentSize = 8,
         assignee: decision.assignee,
         reporter: msg.sender,
         reporterPhone: msg.senderPhone,
-        category: categorize(`${decision.title || ''} ${text}`),
+        category: categorize(`${decision.title || ''} ${text}`, { eqType: eq.type, machine }),
       });
       store.setSourceMessage(t.id, msg.id);
       if (text !== t.title) store.addEvent(t.id, 'message', msg.sender, text);

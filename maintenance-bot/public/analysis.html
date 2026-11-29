@@ -3,25 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ניתוח אחזקה</title>
+<title>ניתוח מכונות</title>
 <style>
   :root {
     --bg: #f4f5f7; --card: #fff; --text: #1c1f24; --muted: #667085; --line: #e3e6ea;
-    --accent: #1f6feb; --series: #257de0; --track: #eef0f3;
+    --accent: #1f6feb; --series: #257de0; --track: #eef0f3; --warn: #b54708;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #121417; --card: #1c1f24; --text: #e8eaed; --muted: #9aa3af; --line: #2c3037;
-      --accent: #5b9dff; --series: #338ced; --track: #262a31; }
+      --accent: #5b9dff; --series: #338ced; --track: #262a31; --warn: #f2b230; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); }
-  header { padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; max-width: 1100px; margin: 0 auto; }
+  header { padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; max-width: 1200px; margin: 0 auto; }
   h1 { font-size: 20px; margin: 0; }
   h2 { font-size: 15px; margin: 0 0 10px; }
-  main { max-width: 1100px; margin: 0 auto; padding: 0 16px 40px; }
-  .btn, select { text-decoration: none; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 7px 12px; border-radius: 8px; font: inherit; }
+  main { max-width: 1200px; margin: 0 auto; padding: 0 16px 40px; }
+  .btn, select { text-decoration: none; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 7px 12px; border-radius: 8px; font: inherit; cursor: pointer; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--card); color: var(--text); padding: 7px 12px; font: inherit; cursor: pointer; }
+  .seg button.on { background: var(--accent); color: #fff; }
   .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
   .filters label { color: var(--muted); font-size: 14px; }
+  .notice { background: var(--card); border: 1px solid var(--warn); color: var(--warn); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+  .notice a { color: inherit; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
   .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
   .tile b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; } .tile span { color: var(--muted); font-size: 13px; }
@@ -29,12 +34,12 @@
   .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; min-width: 0; }
   .grid .panel { margin-bottom: 0; }
   .sub { color: var(--muted); font-size: 12px; margin: -6px 0 10px; }
-  .meter { display: grid; grid-template-columns: minmax(70px, 30%) 1fr 4.6em; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; border-radius: 6px; }
+  .meter { display: grid; grid-template-columns: minmax(80px, 30%) 1fr auto;  align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; border-radius: 6px; }
   .meter:hover { background: var(--track); }
   .meter .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .meter .bar { height: 10px; background: var(--track); border-radius: 4px; overflow: hidden; }
   .meter .bar i { display: block; height: 100%; background: var(--series); border-radius: 4px; min-width: 2px; }
-  .meter .val { text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .meter .val { min-width: 4.6em; white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); }
   .tablewrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: start; white-space: nowrap; }
@@ -42,55 +47,70 @@
   th { color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; }
   th[aria-sort="ascending"]::after { content: " ▲"; } th[aria-sort="descending"]::after { content: " ▼"; }
   tbody tr:hover { background: var(--track); }
+  tr.drill { cursor: pointer; }
+  /* fault-type matrix: one hue, darker = more faults */
+  .mx td.cell { text-align: center; font-variant-numeric: tabular-nums; border: 2px solid var(--card); border-radius: 4px; min-width: 44px; }
+  .mx th { cursor: default; white-space: normal; font-size: 12px; vertical-align: bottom; text-align: center; min-width: 60px; }
+  .mx th.rowh { text-align: start; }
   .empty { color: var(--muted); text-align: center; padding: 14px 0; }
   .note { color: var(--muted); font-size: 13px; line-height: 1.6; }
 </style>
 </head>
 <body>
 <header>
-  <h1>📊 ניתוח זמני תיקון</h1>
+  <h1>📊 ניתוח MTTR / MTBF – מכונות הזרקה</h1>
   <div class="filters" style="margin:0">
     <a class="btn" href="/">← קריאות</a>
+    <a class="btn" href="/equipment.html">🏭 ציוד</a>
     <a class="btn" id="exportLink" href="/export/tickets.csv">📥 ייצוא לאקסל</a>
   </div>
 </header>
 <main>
   <div class="filters">
+    <div class="seg" role="group" aria-label="רמת ניתוח">
+      <button data-level="wc">מרכז עבודה (טונז')</button><button data-level="machine">מכונה</button>
+    </div>
+    <label>מרכז עבודה <select id="wc"><option value="">הכל</option></select></label>
     <label>תקופה
       <select id="days">
         <option value="7">7 ימים</option><option value="30" selected>30 יום</option><option value="90">3 חודשים</option>
         <option value="180">חצי שנה</option><option value="365">שנה</option>
       </select>
     </label>
-    <label>סוג ציוד <select id="eqType"><option value="">הכל</option></select></label>
     <label>סוג תקלה <select id="category"><option value="">הכל</option></select></label>
   </div>
+
+  <div class="notice" id="noWc" hidden>לא הועלה קובץ מרכזי עבודה – הניתוח לפי טונז' לא זמין. העלו את קובץ ה-WorkCenter במסך <a href="/equipment.html">🏭 ציוד</a>.</div>
 
   <section class="tiles" id="tiles"></section>
 
   <section class="grid">
-    <div class="panel"><h2>MTTR לפי ציוד</h2><div class="sub">זמן תיקון ממוצע · הארוך ביותר למעלה</div><div id="mttr"></div></div>
-    <div class="panel"><h2>MTBF לפי ציוד</h2><div class="sub">זמן ממוצע בין תקלות · הבעייתית ביותר (הקצר ביותר) למעלה</div><div id="mtbf"></div></div>
+    <div class="panel"><h2 id="mttrTitle">MTTR</h2><div class="sub">זמן תיקון ממוצע · הארוך ביותר למעלה</div><div id="mttr"></div></div>
+    <div class="panel"><h2 id="mtbfTitle">MTBF</h2><div class="sub">זמן ממוצע בין תקלות · הבעייתי ביותר (הקצר ביותר) למעלה</div><div id="mtbf"></div></div>
+  </section>
+
+  <section class="panel">
+    <h2 id="mxTitle">סוגי תקלות לפי מרכז עבודה</h2>
+    <div class="sub">מספר תקלות בכל סוג · כהה יותר = יותר תקלות · לחיצה על שורה מציגה את המכונות</div>
+    <div class="tablewrap"><table class="mx" id="matrix"></table></div>
   </section>
 
   <section class="grid">
     <div class="panel"><h2>סוגי תקלות</h2><div class="sub">מספר תקלות · ריחוף מציג MTTR</div><div id="cats"></div></div>
-    <div class="panel"><h2>סוגי ציוד</h2><div class="sub">מספר תקלות · ריחוף מציג MTTR</div><div id="eqtypes"></div></div>
     <div class="panel"><h2>מי טיפל</h2><div class="sub">קריאות שנסגרו · ריחוף מציג MTTR</div><div id="handlers"></div></div>
   </section>
 
   <section class="panel">
-    <h2>כל הציוד</h2>
+    <h2 id="tableTitle">כל מרכזי העבודה</h2>
     <div class="tablewrap"><table id="table"></table></div>
   </section>
 
   <section class="panel note">
     <b>איך מחושב:</b><br>
-    <b>MTTR</b> – הזמן הממוצע מהדיווח בקבוצה ועד הסגירה, בקריאות שנסגרו בתקופה. כולל זמן המתנה לטכנאי ולחלקים.<br>
-    <b>ציוד</b> – כל שורה היא פריט ציוד (מכונת הזרקה, רובוט, מייבש וכו'). המק"ט והתיאור נלקחים מרשימת הציוד שהועלתה במסך "ציוד".<br>
-    <b>MTBF</b> – (אורך התקופה פחות זמן ההשבתה) חלקי מספר התקלות, לכל מכונה. ההנחה היא שהמכונה אמורה לעבוד כל התקופה (24/7), כי אין לבוט לוח ייצור. במכונה עם תקלה אחת בתקופה זה רק אומדן גס.<br>
-    <b>זמן השבתה</b> – הזמן שבו הייתה למכונה קריאה פתוחה (חפיפה בין שתי קריאות נספרת פעם אחת). קריאה פתוחה נספרת עד עכשיו – לכן חשוב לסגור קריאות שטופלו.<br>
-    הנתונים טובים כמו הדיווח בקבוצה: תקלה שלא דווחה, או קריאה שלא נסגרה בזמן, משנות את המדדים.
+    <b>מה נכלל</b> – רק תקלות של מכונות הזרקה: תקלה במכונה, ברובוט שעליה, או תקלה שנרשמה עם מספר מכונה. ציוד עצמאי בלי מספר מכונה (למשל מייבש 705) לא נכלל. ההיסטוריה נאספת לכל מכונה, ומרכז העבודה מסכם את המכונות שבו.<br>
+    <b>MTTR</b> – הזמן הממוצע מהדיווח בקבוצה ועד הסגירה, בקריאות שנסגרו. כולל המתנה לטכנאי ולחלקים.<br>
+    <b>MTBF</b> – (מספר המכונות × אורך התקופה, פחות זמן ההשבתה) חלקי מספר התקלות. במרכז עבודה – כל המכונות שבו לפי קובץ מרכזי העבודה. ההנחה: המכונות אמורות לעבוד כל התקופה (24/7), כי אין לבוט לוח ייצור.<br>
+    <b>זמן השבתה</b> – הזמן שבו הייתה למכונה קריאה פתוחה (חפיפה במכונה אחת נספרת פעם אחת). קריאה פתוחה נספרת עד עכשיו – לכן חשוב לסגור קריאות שטופלו.
   </section>
 </main>
 
@@ -99,6 +119,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const api = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(await r.text()); return r.json(); };
 const dur = (h) => h == null ? '—' : h < 1 ? `${Math.round(h * 60)} דק'` : h < 48 ? `${h.toFixed(1)} ש'` : `${(h / 24).toFixed(1)} ימים`;
 const date = (iso) => iso ? new Date(iso).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' }) : '';
+const params = new URLSearchParams(location.search);
+let level = params.get('level') || 'wc';
+try { if (!params.get('level')) level = localStorage.getItem('an-level') || 'wc'; } catch {}
+let CATS = [], data = null, sortKey = null, sortDir = -1;
+const catLabel = (k) => (CATS.find((c) => c.key === k) || {}).label || 'אחר';
 
 function meters(el, rows, { name, value, label, tip }) {
   if (!rows.length) { el.innerHTML = '<div class="empty">אין נתונים בתקופה</div>'; return; }
@@ -106,67 +131,105 @@ function meters(el, rows, { name, value, label, tip }) {
   el.innerHTML = rows.map((r) => `<div class="meter" title="${esc(tip(r))}"><span class="name">${esc(name(r))}</span><span class="bar"><i style="width:${(value(r) / max) * 100}%"></i></span><span class="val">${esc(label(r))}</span></div>`).join('');
 }
 
-const COLS = [
-  ['machine', 'ציוד', false, (m) => esc(m.machine)],
-  ['sku', 'מק"ט', false, (m) => esc(m.sku)],
-  ['description', 'תיאור', false, (m) => `<span title="${esc(m.description)}">${esc(m.description.length > 28 ? m.description.slice(0, 27) + '…' : m.description)}</span>`],
-  ['failures', 'תקלות', true, (m) => m.failures],
-  ['open', 'פתוחות', true, (m) => m.open],
-  ['mttrHours', 'MTTR', true, (m) => dur(m.mttrHours)],
-  ['mtbfHours', 'MTBF', true, (m) => dur(m.mtbfHours)],
-  ['downtimeHours', 'זמן השבתה', true, (m) => dur(m.downtimeHours)],
-  ['topCategory', 'סוג נפוץ', false, (m) => esc(m.topCategory)],
-  ['lastFailure', 'תקלה אחרונה', false, (m) => date(m.lastFailure)],
-];
-let sortKey = 'failures', sortDir = -1, data = null;
+function drillTo(wc) {
+  level = 'machine';
+  document.getElementById('wc').value = wc;
+  load();
+}
+
+function renderMatrix() {
+  const el = document.getElementById('matrix');
+  const rows = data.machines;
+  if (!rows.length) { el.innerHTML = '<tr><td class="empty">אין תקלות בתקופה</td></tr>'; return; }
+  const keys = data.categories.map((c) => c.key); // ordered by total, largest first
+  const max = Math.max(1, ...rows.flatMap((r) => keys.map((k) => r.byCategory[k] || 0)));
+  const head = level === 'wc' ? 'מרכז עבודה' : 'מכונה';
+  el.innerHTML = `<thead><tr><th class="rowh">${head}</th>${keys.map((k) => `<th>${esc(catLabel(k))}</th>`).join('')}<th class="num">סה"כ</th></tr></thead>
+    <tbody>${rows.map((r) => `<tr class="${level === 'wc' ? 'drill' : ''}" data-wc="${esc(r.machine)}"><td>${esc(r.machine)}</td>${keys.map((k) => {
+      const n = r.byCategory[k] || 0;
+      const pct = Math.round((n / max) * 85);
+      const style = n ? `background: color-mix(in srgb, var(--series) ${Math.max(pct, 12)}%, transparent);${pct > 50 ? 'color:#fff;' : ''}` : '';
+      return `<td class="cell" style="${style}" title="${esc(`${r.machine} · ${catLabel(k)}: ${n} (${Math.round((n / r.failures) * 100)}%)`)}">${n || ''}</td>`;
+    }).join('')}<td class="num"><b>${r.failures}</b></td></tr>`).join('')}</tbody>`;
+  if (level === 'wc') el.querySelectorAll('tr.drill').forEach((tr) => tr.onclick = () => drillTo(tr.dataset.wc));
+}
+
+function cols() {
+  const common = [
+    ['failures', 'תקלות', true, (m) => m.failures],
+    ['open', 'פתוחות', true, (m) => m.open],
+    ['mttrHours', 'MTTR', true, (m) => dur(m.mttrHours)],
+    ['mtbfHours', 'MTBF', true, (m) => dur(m.mtbfHours)],
+    ['downtimeHours', 'זמן השבתה', true, (m) => dur(m.downtimeHours)],
+    ['topCategory', 'סוג נפוץ', false, (m) => esc(m.topCategory)],
+  ];
+  return level === 'wc'
+    ? [['machine', 'מרכז עבודה', false, (m) => `<b>${esc(m.machine)}</b>`], ['units', 'מכונות', true, (m) => m.units], ['machinesWithFaults', 'עם תקלות', true, (m) => m.machinesWithFaults], ...common]
+    : [['machine', 'מכונה', false, (m) => esc(m.machine)], ['wc', 'מרכז עבודה', false, (m) => esc(m.wc)],
+       ['description', 'תיאור', false, (m) => `<span title="${esc(m.description)}">${esc(m.description.length > 24 ? m.description.slice(0, 23) + '…' : m.description)}</span>`],
+       ...common, ['lastFailure', 'תקלה אחרונה', false, (m) => date(m.lastFailure)]];
+}
 
 function renderTable() {
   const el = document.getElementById('table');
   if (!data.machines.length) { el.innerHTML = '<tr><td class="empty">אין תקלות בתקופה</td></tr>'; return; }
-  const rows = [...data.machines].sort((a, b) => {
+  const C = cols();
+  const rows = sortKey ? [...data.machines].sort((a, b) => {
     const x = a[sortKey], y = b[sortKey];
     if (x == null) return 1; if (y == null) return -1;
     return (x > y ? 1 : x < y ? -1 : 0) * sortDir;
-  });
-  el.innerHTML = `<thead><tr>${COLS.map(([k, l, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}" ${k === sortKey ? `aria-sort="${sortDir > 0 ? 'ascending' : 'descending'}"` : ''}>${l}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map((m) => `<tr>${COLS.map(([, , n, f]) => `<td class="${n ? 'num' : ''}">${f(m)}</td>`).join('')}</tr>`).join('')}</tbody>`;
-  el.querySelectorAll('th').forEach((th) => th.onclick = () => {
-    const k = th.dataset.k;
-    sortDir = k === sortKey ? -sortDir : -1; sortKey = k; renderTable();
-  });
+  }) : data.machines;
+  el.innerHTML = `<thead><tr>${C.map(([k, l, n]) => `<th class="${n ? 'num' : ''}" data-k="${k}" ${k === sortKey ? `aria-sort="${sortDir > 0 ? 'ascending' : 'descending'}"` : ''}>${l}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((m) => `<tr class="${level === 'wc' ? 'drill' : ''}" data-wc="${esc(m.machine)}">${C.map(([, , n, f]) => `<td class="${n ? 'num' : ''}">${f(m)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  el.querySelectorAll('th').forEach((th) => th.onclick = () => { const k = th.dataset.k; sortDir = k === sortKey ? -sortDir : -1; sortKey = k; renderTable(); });
+  if (level === 'wc') el.querySelectorAll('tbody tr.drill').forEach((tr) => tr.onclick = () => drillTo(tr.dataset.wc));
 }
 
 async function load() {
+  try { localStorage.setItem('an-level', level); } catch {}
+  document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.level === level));
   const days = document.getElementById('days').value;
   const category = document.getElementById('category').value;
-  const eqType = document.getElementById('eqType').value;
+  const wc = level === 'machine' ? document.getElementById('wc').value : '';
+  document.getElementById('wc').disabled = level !== 'machine';
   document.getElementById('exportLink').href = `/export/tickets.csv?days=${days}`;
-  data = await api(`/api/analysis?days=${days}&category=${encodeURIComponent(category)}&eqType=${encodeURIComponent(eqType)}`);
+  data = await api(`/api/analysis?level=${level}&days=${days}&category=${encodeURIComponent(category)}&wc=${encodeURIComponent(wc)}`);
+  sortKey = null;
+
+  const sel = document.getElementById('wc');
+  if (sel.options.length <= 1 && data.workCenters.length) {
+    sel.innerHTML += data.workCenters.map((w) => `<option value="${esc(w.name)}">${esc(w.name)} (${w.machines})</option>`).join('');
+    // Opened from the equipment page with ?wc=T150-180
+    if (level === 'machine' && params.get('wc') && !wc) { sel.value = params.get('wc'); return load(); }
+  }
+  document.getElementById('noWc').hidden = data.workCenters.length > 0 || level !== 'wc';
+
+  const unit = level === 'wc' ? 'מרכז עבודה' : 'מכונה';
+  document.getElementById('mttrTitle').textContent = `MTTR לפי ${unit}`;
+  document.getElementById('mtbfTitle').textContent = `MTBF לפי ${unit}`;
+  document.getElementById('mxTitle').textContent = `סוגי תקלות לפי ${unit}${wc ? ` · ${wc}` : ''}`;
+  document.getElementById('tableTitle').textContent = level === 'wc' ? 'כל מרכזי העבודה' : wc ? `המכונות ב-${wc}` : 'כל המכונות';
+
   const t = data.total;
   document.getElementById('tiles').innerHTML = [
-    [t.failures, 'תקלות בתקופה'],
+    [t.failures, 'תקלות במכונות'],
     [t.open, 'עדיין פתוחות'],
     [dur(t.mttrHours), 'MTTR – זמן תיקון ממוצע'],
-    [dur(t.mtbfHours), 'MTBF ממוצע למכונה'],
+    [dur(t.mtbfHours), level === 'wc' && !wc ? 'MTBF – כל המכונות' : 'MTBF ממוצע'],
     [dur(t.downtimeHours), 'זמן השבתה כולל'],
-    [t.machines, 'פריטי ציוד עם תקלות'],
+    [t.machines, level === 'wc' ? 'מרכזי עבודה עם תקלות' : 'מכונות עם תקלות'],
   ].map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
 
-  const withMttr = data.machines.filter((m) => m.mttrHours != null).sort((a, b) => b.mttrHours - a.mttrHours).slice(0, 12);
-  meters(document.getElementById('mttr'), withMttr, {
+  const top = (arr, key, dir) => arr.filter((m) => m[key] != null).sort((a, b) => (a[key] - b[key]) * dir).slice(0, 12);
+  meters(document.getElementById('mttr'), top(data.machines, 'mttrHours', -1), {
     name: (m) => m.machine, value: (m) => m.mttrHours, label: (m) => dur(m.mttrHours),
     tip: (m) => `${m.machine}: MTTR ${dur(m.mttrHours)} · ${m.closed} נסגרו מתוך ${m.failures}`,
   });
-  const withMtbf = data.machines.filter((m) => m.mtbfHours != null).sort((a, b) => a.mtbfHours - b.mtbfHours).slice(0, 12);
-  meters(document.getElementById('mtbf'), withMtbf, {
+  meters(document.getElementById('mtbf'), top(data.machines, 'mtbfHours', 1), {
     name: (m) => m.machine, value: (m) => m.mtbfHours, label: (m) => dur(m.mtbfHours),
-    tip: (m) => `${m.machine}: MTBF ${dur(m.mtbfHours)} · ${m.failures} תקלות · השבתה ${dur(m.downtimeHours)}`,
+    tip: (m) => `${m.machine}: MTBF ${dur(m.mtbfHours)} · ${m.failures} תקלות · השבתה ${dur(m.downtimeHours)}${level === 'wc' ? ` · ${m.units} מכונות` : ''}`,
   });
   meters(document.getElementById('cats'), data.categories, {
-    name: (c) => c.label, value: (c) => c.failures, label: (c) => c.failures,
-    tip: (c) => `${c.label}: ${c.failures} תקלות · MTTR ${dur(c.mttrHours)} · השבתה ${dur(c.downtimeHours)}`,
-  });
-  meters(document.getElementById('eqtypes'), data.eqTypes, {
     name: (c) => c.label, value: (c) => c.failures, label: (c) => c.failures,
     tip: (c) => `${c.label}: ${c.failures} תקלות · MTTR ${dur(c.mttrHours)} · השבתה ${dur(c.downtimeHours)}`,
   });
@@ -174,26 +237,17 @@ async function load() {
     name: (h) => h.name, value: (h) => h.closed, label: (h) => h.closed,
     tip: (h) => `${h.name}: ${h.closed} קריאות נסגרו · MTTR ${dur(h.mttrHours)}`,
   });
+  renderMatrix();
   renderTable();
 }
 
-// Open with ?eqType=dryer etc. (links from the equipment page).
-const params = new URLSearchParams(location.search);
-Promise.all([
-  api('/api/categories').then((cats) => {
-    document.getElementById('category').innerHTML += cats.map((c) => `<option value="${c.key}">${esc(c.label)}</option>`).join('');
-  }),
-  api('/api/equipment').then((e) => {
-    document.getElementById('eqType').innerHTML += Object.entries(e.types).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
-  }),
-]).finally(() => {
-  if (params.get('eqType')) document.getElementById('eqType').value = params.get('eqType');
-  if (params.get('days')) document.getElementById('days').value = params.get('days');
-  load();
-});
-document.getElementById('eqType').onchange = load;
-document.getElementById('days').onchange = load;
-document.getElementById('category').onchange = load;
+document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => { level = b.dataset.level; if (level === 'wc') document.getElementById('wc').value = ''; load(); });
+['days', 'category', 'wc'].forEach((id) => document.getElementById(id).onchange = load);
+if (params.get('days')) document.getElementById('days').value = params.get('days');
+api('/api/categories').then((cats) => {
+  CATS = cats;
+  document.getElementById('category').innerHTML += cats.map((c) => `<option value="${c.key}">${esc(c.label)}</option>`).join('');
+}).finally(load);
 </script>
 </body>
 </html>

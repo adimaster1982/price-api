@@ -4,10 +4,11 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { STATUS_HE } from './db.js';
 import { formatDuration } from './agent.js';
-import { analyze, handlerOf } from './analysis.js';
-import { CATEGORIES, OTHER, CATEGORY_LABEL } from './categories.js';
+import { analyze, handlerOf, machineOf } from './analysis.js';
+import { ALL_CATEGORIES, CATEGORY_LABEL } from './categories.js';
 import { TYPES as EQ_TYPES, parseEquipmentRows, equipmentLabel } from './equipment.js';
 import { readXlsxRows } from './xlsx.js';
+import { isWorkCenterSheet, parseWorkCenterRows } from './workcenters.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -138,7 +139,14 @@ export function createWeb({ store, config, wa, getGroupId, setGroupId, logger = 
   app.get('/api/equipment', (_req, res) => {
     const items = store.listEquipment();
     const counts = Object.fromEntries(Object.keys(EQ_TYPES).map((k) => [k, items.filter((i) => i.type === k).length]));
-    res.json({ importedAt: store.getSetting('equipment_imported_at'), types: EQ_TYPES, counts, items });
+    res.json({
+      importedAt: store.getSetting('equipment_imported_at'),
+      types: EQ_TYPES,
+      counts,
+      items,
+      workcenters: store.listWorkCenters(),
+      workcentersImportedAt: store.getSetting('workcenters_imported_at'),
+    });
   });
 
   // Upload the factory equipment report (.xlsx, or .csv) – replaces the list.
@@ -150,22 +158,39 @@ export function createWeb({ store, config, wa, getGroupId, setGroupId, logger = 
         buf[0] === 0x50 && buf[1] === 0x4b // "PK" = zip = xlsx
           ? readXlsxRows(buf)
           : buf.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map((l) => l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, '').replace(/""/g, '"').trim()));
+      // The same upload takes the work-center relationship export (W/C · W/C Res · Description).
+      if (isWorkCenterSheet(rows)) {
+        const wcs = parseWorkCenterRows(rows);
+        if (!wcs.length) return res.status(400).json({ error: 'no machines recognised in the work-center file' });
+        store.replaceWorkCenters(wcs);
+        return res.json({ ok: true, kind: 'workcenters', imported: wcs.length, workCenters: new Set(wcs.map((w) => w.wc)).size });
+      }
       const items = parseEquipmentRows(rows);
       if (!items.length) return res.status(400).json({ error: 'no equipment rows recognised – expected columns: קבוצת ציוד, ציוד, תיאור ציוד, מספר ציוד' });
       store.replaceEquipment(items);
-      res.json({ ok: true, imported: items.length });
+      res.json({ ok: true, kind: 'equipment', imported: items.length });
     } catch (e) {
       logger.error('[web] equipment import failed', e);
       res.status(400).json({ error: e.message });
     }
   });
 
-  app.get('/api/categories', (_req, res) => res.json([...CATEGORIES, OTHER].map(({ key, label }) => ({ key, label }))));
+  app.get('/api/categories', (_req, res) => res.json(ALL_CATEGORIES.map(({ key, label }) => ({ key, label }))));
 
   app.get('/api/analysis', (req, res) => {
     const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 730);
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
-    res.json(analyze(store.ticketsSince(since), { days, category: String(req.query.category || ''), eqType: String(req.query.eqType || '') }));
+    const level = ['wc', 'machine', 'equipment'].includes(req.query.level) ? req.query.level : 'equipment';
+    res.json(
+      analyze(store.ticketsSince(since), {
+        days,
+        level,
+        category: String(req.query.category || ''),
+        eqType: String(req.query.eqType || ''),
+        wc: String(req.query.wc || ''),
+        workcenters: store.listWorkCenters(),
+      })
+    );
   });
 
   // All tickets as CSV for Excel (management reports).
@@ -175,9 +200,10 @@ export function createWeb({ store, config, wa, getGroupId, setGroupId, logger = 
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const fmt = (iso) => (iso ? iso.slice(0, 16).replace('T', ' ') : '');
     const hours = (t) => (t.closed_at ? ((Date.parse(t.closed_at) - Date.parse(t.created_at)) / 3_600_000).toFixed(2) : '');
-    const head = 'מספר,מכונה,סוג ציוד,מספר ציוד,מק"ט ציוד,תיאור ציוד,סוג תקלה,תקלה,דחיפות,סטטוס,דיווח,טיפל,נפתחה,נסגרה,זמן תיקון (שעות)';
+    const wcOf = new Map(store.listWorkCenters().map((w) => [w.machine, w.wc]));
+    const head = 'מספר,מרכז עבודה,מכונה,סוג ציוד,מספר ציוד,מק"ט ציוד,תיאור ציוד,סוג תקלה,תקלה,דחיפות,סטטוס,דיווח,טיפל,נפתחה,נסגרה,זמן תיקון (שעות)';
     const lines = rows.map((t) =>
-      [t.id, t.machine, EQ_TYPES[t.eq_type] || '', t.eq_number, t.eq_sku, t.eq_desc, CATEGORY_LABEL[t.category] || 'אחר', t.title, t.priority, STATUS_HE[t.status], t.reporter, handlerOf(t), fmt(t.created_at), fmt(t.closed_at), hours(t)].map(q).join(',')
+      [t.id, wcOf.get(machineOf(t)) || '', t.machine, EQ_TYPES[t.eq_type] || '', t.eq_number, t.eq_sku, t.eq_desc, CATEGORY_LABEL[t.category] || 'אחר', t.title, t.priority, STATUS_HE[t.status], t.reporter, handlerOf(t), fmt(t.created_at), fmt(t.closed_at), hours(t)].map(q).join(',')
     );
     res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="tickets.csv"').send('\uFEFF' + [head, ...lines].join('\r\n'));
   });

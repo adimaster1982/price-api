@@ -63,6 +63,12 @@ export function openDb(file) {
       grp         TEXT NOT NULL DEFAULT '',
       PRIMARY KEY (type, number, sku)
     );
+    CREATE TABLE IF NOT EXISTS workcenters (
+      machine     TEXT PRIMARY KEY,
+      wc          TEXT NOT NULL,
+      sku         TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT ''
+    );
     CREATE TABLE IF NOT EXISTS settings (
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -80,8 +86,8 @@ export function openDb(file) {
   db.exec(`UPDATE tickets SET source_msg_id = COALESCE((SELECT msg_id FROM msg_links WHERE ticket_id = tickets.id ORDER BY rowid LIMIT 1), '')
            WHERE source_msg_id = ''`);
   const store = new Store(db);
-  store.backfillCategories();
   store.backfillEquipment();
+  store.backfillCategories();
   return store;
 }
 
@@ -181,10 +187,11 @@ export class Store {
 
   // Give a category to tickets created before categories existed (title + first message).
   backfillCategories() {
-    const rows = this.db.prepare(`SELECT id, title FROM tickets WHERE category = ''`).all();
+    // Empty or "other": (re)categorize with the current rules – the rules improve over time.
+    const rows = this.db.prepare(`SELECT id, title, machine, eq_type FROM tickets WHERE category IN ('', 'other')`).all();
     for (const r of rows) {
       const first = this.db.prepare(`SELECT text FROM events WHERE ticket_id = ? AND type = 'message' ORDER BY id LIMIT 1`).get(r.id);
-      this.db.prepare('UPDATE tickets SET category = ? WHERE id = ?').run(categorize(`${r.title} ${first?.text || ''}`), r.id);
+      this.db.prepare('UPDATE tickets SET category = ? WHERE id = ?').run(categorize(`${r.title} ${first?.text || ''}`, { eqType: r.eq_type, machine: r.machine }), r.id);
     }
   }
 
@@ -220,6 +227,25 @@ export class Store {
     for (const t of this.db.prepare(`SELECT id, eq_type, eq_number FROM tickets WHERE eq_type != ''`).all()) {
       this.setTicketEquipment(t.id, t.eq_type, t.eq_number);
     }
+  }
+
+  // ---- work centers (tonnage groups) ----
+  replaceWorkCenters(items) {
+    this.db.exec('BEGIN');
+    try {
+      this.db.exec('DELETE FROM workcenters');
+      const ins = this.db.prepare('INSERT OR REPLACE INTO workcenters(machine, wc, sku, description) VALUES(?, ?, ?, ?)');
+      for (const w of items) ins.run(w.machine, w.wc, w.sku, w.description);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+    this.setSetting('workcenters_imported_at', now());
+  }
+
+  listWorkCenters() {
+    return this.db.prepare('SELECT * FROM workcenters ORDER BY wc, machine').all();
   }
 
   listEquipment() {

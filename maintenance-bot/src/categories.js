@@ -1,20 +1,37 @@
-// Fault categories for management reports. Matched in order: the first category
-// whose keywords appear in the ticket text wins. Edit the keyword lists to tune.
+// Fault categories for management reports. The first category (in this order) whose
+// keywords appear in the ticket text wins. When no keyword matches, the equipment type
+// decides (robot / peripheral / cooling), and a fault on an injection machine with no other
+// clue is "מכונה – תקלה כללית". "אחר" is left only for tickets with no machine at all.
 export const CATEGORIES = [
   { key: 'pneumatic', label: 'אוויר ופנאומטיקה', re: /(שעון אוויר|לחץ אוויר|אוויר|פנאומט|מדחס|קומפרסור|ונטיל)/i },
-  { key: 'hydraulic', label: 'הידראוליקה', re: /(הידראול|שמן|שסתום|ולבו|צילינדר|לחץ נמוך|לחץ גבוה|צנרת|זרנוק|אטם)/i },
-  { key: 'electrical', label: 'חשמל', re: /(חשמל|קצר|פאזה|נתיך|פיוז|מפסק|ממסר|מגען|כבל|חיווט|מנוע|סנסור|חיישן|ספק כוח|נשרף|קפץ|נורה|תאורה|לא נדלק)/i },
-  { key: 'peripheral', label: 'ציוד היקפי', re: /(תנור|מחמם|ממנן|מינון|דוזר|בקר טמפ|TCU|יבשן|יבשנים|מייבש|מזין|מערבל|מטען|לואדר|loader|מגרסה|טוחנת)/i },
-  { key: 'robot', label: 'רובוט', re: /(רובוט|גריפר|תפסנית|ואקום|וקום|\bVG\b|רנר|ראנר|ספרו|sprue|runner|מפיל|נופל|לא שולף|לא מוציא|זרוע|Yushin|Sepro|Wittmann)/i },
-  { key: 'mold', label: 'תבנית', re: /(תבנית|פלאש|flash|שורט|short|חסר מילוי|בועות|שקיעות|עיוות|פינים|פין |הוט ראנר|hot runner|חוטים|נקודות שחורות)/i },
-  { key: 'cooling', label: 'קירור ומים', re: /(צ'ילר|צ׳ילר|צילר|chiller|מגדל קירור|קירור|מים|לא מקרר)/i },
-  { key: 'mechanical', label: 'מכונה – מכני', re: /(בורג|פיה|נוזל|דוחף|מפלט|נעילה|ברכיים|טוגל|מצמד|שבור|נשבר|סדוק|רעש)/i },
+  { key: 'hydraulic', label: 'הידראוליקה', re: /(הידראול|שמן|שסתום|ולבו|צילינדר הידראולי|לחץ נמוך|לחץ גבוה|לחץ הזרקה|זרנוק|אטם|משאבה)/i },
+  { key: 'peripheral', label: 'ציוד היקפי', re: /(תנור|מחמם|ממנן|מינון|דוזר|בקר טמפ|TCU|יבשן|יבשנים|ייבשן|מייבש|מזין|מערבל|מטען|לואדר|loader|מגרסה|טוחנת)/i },
+  { key: 'robot', label: 'רובוט', re: /(רובוט|גריפר|תפסנית|ואקום|וקום|\bVG\b|רנר|(?<!הוט )ראנר|ספרו|sprue|(?<!hot )runner|מפיל|נופל|לא שולף|לא מוציא|זרוע|Yushin|Sepro|Wittmann|Harmo)/i },
+  { key: 'mold', label: 'תבנית', re: /(תבנית|תבניות|הוט ראנר|hot runner|פינים|פין |מפלטים|אינסרט|insert|ליבה|קוויטי|cavity)/i },
+  { key: 'electrical', label: 'חשמל', re: /(חשמל|קצר|פאזה|נתיך|פיוז|מפסק|ממסר|מגען|כבל|חיווט|מנוע|סנסור|חיישן|ספק כוח|נשרף|קפץ|נורה|תאורה|לא נדלק|אין מתח)/i },
+  { key: 'heating', label: 'חימום צילינדר ופיה', re: /(גוף חימום|גופי חימום|חימום|טרמוקפל|תרמוקפל|thermocouple|פיה קרה|לא מגיע לטמפ|טמפרטורה|זון|zone)/i },
+  { key: 'cooling', label: 'קירור ומים', re: /(צ'ילר|צ׳ילר|צילר|chiller|מגדל קירור|קירור|מים|לא מקרר|נזיל)/i },
+  { key: 'material', label: 'חומר גלם והזנה', re: /(חומר גלם|אין חומר|חוסר חומר|לא מגיע חומר|הזנה|משפך|יניקה|גרגירים|גרנולים)/i },
+  { key: 'quality', label: 'איכות מוצר', re: /(פלאש|flash|שורט|short|חסר מילוי|בועות|שקיעות|עיוות|נקודות שחורות|חוטים|כתמים|שריטות|מידות|פסולים|פסול|ריג'קט|reject)/i },
+  { key: 'safety', label: 'בטיחות', re: /(בטיחות|חירום|מגן|גדר|דלת|סכנה|פציע|נפגע)/i },
+  { key: 'setup', label: 'כיוון והחלפת תבנית', re: /(כיוון|כיול|החלפת תבנית|הורדת תבנית|הרכבת תבנית|סט אפ|setup|הסבה)/i },
+  { key: 'control', label: 'בקרה ותוכנה', re: /(מסך|תוכנה|PLC|בקר|שגיאה|error|alarm|אזעקה|התראה|תקשורת|מחשב|אתחול|reset|קוד )/i },
+  { key: 'mechanical', label: 'מכונה – מכני', re: /(בורג|פיה|נוזל|דוחף|מפלט|נעילה|ברכיים|טוגל|מצמד|שבור|נשבר|סדוק|רעש|פלטה|עמוד|מוט|רצועה|שרשרת|מיסב|גלגל|רופף|משתחרר)/i },
 ];
 
+export const MACHINE_GENERAL = { key: 'machine_general', label: 'מכונה – תקלה כללית' };
 export const OTHER = { key: 'other', label: 'אחר' };
-export const CATEGORY_LABEL = Object.fromEntries([...CATEGORIES, OTHER].map((c) => [c.key, c.label]));
+export const CATEGORY_LABEL = Object.fromEntries([...CATEGORIES, MACHINE_GENERAL, OTHER].map((c) => [c.key, c.label]));
 
-export function categorize(text = '') {
+const BY_EQUIPMENT = { robot: 'robot', dryer: 'peripheral', color: 'peripheral', heater: 'peripheral', chiller: 'cooling' };
+
+/** text + optional context { eqType, machine } -> category key */
+export function categorize(text = '', { eqType = '', machine = '' } = {}) {
+  if (/(הוט ראנר|hot runner)/i.test(text)) return 'mold'; // the mold's heating system, not a peripheral heater
   for (const c of CATEGORIES) if (c.re.test(text)) return c.key;
+  if (BY_EQUIPMENT[eqType]) return BY_EQUIPMENT[eqType];
+  if (eqType === 'injection' || /\d{3}/.test(machine)) return MACHINE_GENERAL.key;
   return OTHER.key;
 }
+
+export const ALL_CATEGORIES = [...CATEGORIES, MACHINE_GENERAL, OTHER];

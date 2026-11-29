@@ -5,6 +5,7 @@
 //          Assumes the machine was meant to run the whole period (24/7); no production calendar.
 import { CATEGORY_LABEL } from './categories.js';
 import { TYPES as EQ_TYPES, equipmentLabel } from './equipment.js';
+import { wcOrder } from './workcenters.js';
 
 const H = 3_600_000;
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -41,12 +42,34 @@ function summarize(list, nowMs) {
   };
 }
 
-export function analyze(tickets, { days = 30, now = Date.now(), category = '', eqType = '' } = {}) {
+/** The injection machine a ticket belongs to (its 3-digit number), or null for standalone equipment. */
+export function machineOf(t) {
+  return t.machine?.match(/מכונה\s*(\d{3})/)?.[1] || (['injection', 'robot'].includes(t.eq_type) && /^\d{3}$/.test(t.eq_number) ? t.eq_number : null);
+}
+
+/**
+ * level: 'equipment' – every ticket, one row per piece of equipment (main page)
+ *        'machine'   – injection machines only, one row per machine
+ *        'wc'        – injection machines only, one row per work center (tonnage group)
+ * workcenters: [{ machine, wc, sku, description }] from the ERP export.
+ */
+export function analyze(tickets, { days = 30, now = Date.now(), category = '', eqType = '', level = 'equipment', wc = '', workcenters = [] } = {}) {
   const periodHours = days * 24;
   const since = now - days * 24 * H;
-  const rows = tickets.filter(
-    (t) => Date.parse(t.created_at) >= since && (!category || t.category === category) && (!eqType || (t.eq_type || '') === eqType)
-  );
+  const wcOf = new Map(workcenters.map((w) => [w.machine, w.wc]));
+  const machineInfo = new Map(workcenters.map((w) => [w.machine, w]));
+  const machinesInWc = new Map();
+  for (const w of workcenters) machinesInWc.set(w.wc, (machinesInWc.get(w.wc) || 0) + 1);
+  const machineLevel = level === 'machine' || level === 'wc';
+
+  const rows = tickets.filter((t) => {
+    if (Date.parse(t.created_at) < since) return false;
+    if (category && t.category !== category) return false;
+    if (!machineLevel) return !eqType || (t.eq_type || '') === eqType;
+    const m = machineOf(t);
+    if (!m) return false;
+    return !wc || (wcOf.get(m) || 'ללא מרכז עבודה') === wc;
+  });
 
   const group = (keyFn) => {
     const m = new Map();
@@ -58,25 +81,48 @@ export function analyze(tickets, { days = 30, now = Date.now(), category = '', e
     return m;
   };
 
-  // One row per piece of equipment ("מכונת הזרקה 339", "רובוט 339", "מייבש 705").
-  const machines = [...group((t) => equipmentLabel(t) || 'ללא ציוד')].map(([machine, list]) => {
+  const keyFn =
+    level === 'wc' ? (t) => wcOf.get(machineOf(t)) || 'ללא מרכז עבודה'
+    : level === 'machine' ? (t) => `מכונה ${machineOf(t)}`
+    : (t) => equipmentLabel(t) || 'ללא ציוד';
+
+  const machines = [...group(keyFn)].map(([name, list]) => {
     const s = summarize(list, now);
-    s.downtimeHours = unionHours(list, now); // a machine is down once, even with two open tickets
-    const cats = {};
-    for (const t of list) cats[t.category || 'other'] = (cats[t.category || 'other'] || 0) + 1;
-    const topCat = Object.entries(cats).sort((a, b) => b[1] - a[1])[0]?.[0] || 'other';
+    // Downtime: per machine (two open tickets on one machine count once), summed over the group.
+    if (machineLevel) {
+      const perMachine = new Map();
+      for (const t of list) {
+        const m = machineOf(t);
+        if (!perMachine.has(m)) perMachine.set(m, []);
+        perMachine.get(m).push(t);
+      }
+      s.downtimeHours = [...perMachine.values()].reduce((a, l) => a + unionHours(l, now), 0);
+      s.machinesWithFaults = perMachine.size;
+    } else {
+      s.downtimeHours = unionHours(list, now);
+    }
+    const units = level === 'wc' ? Math.max(machinesInWc.get(name) || 0, s.machinesWithFaults || 1) : 1;
+    const byCategory = {};
+    for (const t of list) byCategory[t.category || 'other'] = (byCategory[t.category || 'other'] || 0) + 1;
+    const topCat = Object.entries(byCategory).sort((a, b) => b[1] - a[1])[0]?.[0] || 'other';
+    const no = level === 'machine' ? name.match(/\d{3}/)?.[0] : null;
+    const info = no ? machineInfo.get(no) : null;
     return {
-      machine,
+      machine: name,
       ...s,
-      mtbfHours: s.failures ? Math.max(0, periodHours - s.downtimeHours) / s.failures : null,
+      units,
+      mtbfHours: s.failures ? Math.max(0, units * periodHours - s.downtimeHours) / s.failures : null,
       topCategory: CATEGORY_LABEL[topCat] || 'אחר',
+      byCategory,
+      wc: no ? wcOf.get(no) || '' : level === 'wc' ? name : '',
       eqType: list[0].eq_type || '',
-      sku: list.find((t) => t.eq_sku)?.eq_sku || '',
-      description: list.find((t) => t.eq_desc)?.eq_desc || '',
+      sku: info?.sku || list.find((t) => t.eq_sku)?.eq_sku || '',
+      description: info?.description || list.find((t) => t.eq_desc)?.eq_desc || '',
       lastFailure: list.reduce((a, t) => (t.created_at > a ? t.created_at : a), ''),
     };
   });
-  machines.sort((a, b) => b.failures - a.failures || b.downtimeHours - a.downtimeHours);
+  if (level === 'wc') machines.sort((a, b) => wcOrder(a.machine, b.machine));
+  else machines.sort((a, b) => b.failures - a.failures || b.downtimeHours - a.downtimeHours);
 
   const categories = [...group((t) => t.category || 'other')]
     .map(([key, list]) => ({ key, label: CATEGORY_LABEL[key] || 'אחר', ...summarize(list, now) }))
@@ -93,12 +139,21 @@ export function analyze(tickets, { days = 30, now = Date.now(), category = '', e
 
   const total = summarize(rows, now);
   total.downtimeHours = machines.reduce((a, m) => a + m.downtimeHours, 0);
-  const mtbfs = machines.map((m) => m.mtbfHours).filter((x) => x != null);
+  let mtbf;
+  if (machineLevel && workcenters.length && !wc) {
+    // Fleet MTBF: all machines in the work-center list run the whole period.
+    mtbf = total.failures ? Math.max(0, workcenters.length * periodHours - total.downtimeHours) / total.failures : null;
+  } else {
+    mtbf = avg(machines.map((m) => m.mtbfHours).filter((x) => x != null));
+  }
   return {
     days,
+    level,
     category,
     eqType,
-    total: { ...total, machines: machines.length, mtbfHours: avg(mtbfs) },
+    wc,
+    workCenters: [...machinesInWc.keys()].sort(wcOrder).map((name) => ({ name, machines: machinesInWc.get(name) })),
+    total: { ...total, machines: machines.length, mtbfHours: mtbf },
     machines,
     categories,
     eqTypes,
