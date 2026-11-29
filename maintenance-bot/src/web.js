@@ -45,7 +45,7 @@ export function createWeb({ store, config, wa, getGroupId, setGroupId, logger = 
   app.use('/media', express.static(wa.mediaDir, { fallthrough: false }));
 
   app.get('/api/status', (_req, res) => {
-    res.json({ connected: wa.state.connected, needsQr: !!wa.state.qrDataUrl, pairingCode: wa.state.pairingCode, me: wa.state.me?.id || null, groupId: getGroupId() });
+    res.json({ connected: wa.state.connected, needsQr: !!wa.state.qrDataUrl, pairingCode: wa.state.pairingCode, morningReport: config.morningReport, lastMorningReport: store.getSetting('morning_report_at'), me: wa.state.me?.id || null, groupId: getGroupId() });
   });
 
   app.get('/api/qr', (_req, res) => res.json({ qr: wa.state.qrDataUrl }));

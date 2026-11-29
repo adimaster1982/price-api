@@ -62,7 +62,7 @@ export const HELP_TEXT = `🤖 בוט האחזקה
 • לפתיחת קריאה – פשוט כתבו את התקלה (למשל: "מכונה 7 דולפת שמן, עצרה ייצור").
 • תמונה – רצוי עם כיתוב: מספר מכונה ומה הבעיה.\n• לעדכון – ענו (Reply) להודעה המקורית של התקלה, או כתבו #מספר.
 • לסגירה – ענו "תוקן" / "סגור".
-• פקודות: קריאות (רשימת הפתוחות – נשלחת אליכם בפרטי) · קריאה 12 · סגור 12 · הנחיות · עזרה
+• פקודות: קריאות (רשימת הפתוחות – נשלחת אליכם בפרטי) · דוח (דוח הבוקר לקבוצה) · קריאה 12 · סגור 12 · הנחיות · עזרה
 • אפשר גם לשלוח לבוט בפרטי: קריאות · קריאה 12
 • אפשר גם לשאול: "מה פתוח על מכונה 12?"`;
 
@@ -210,7 +210,8 @@ export function createAgent({ store, classify, logger = console, recentSize = 8,
     //    one-word commands also work without it ("קריאות"). "פתוחות" is kept as an alias.
     let cmd = text.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
     if (!cmd.startsWith('!') && cmd.endsWith('!')) cmd = '!' + cmd.replace(/!+$/, '').trim();
-    if (/^(קריאות|פתוחות|עזרה|הנחיות)$/.test(cmd)) cmd = '!' + cmd;
+    if (/^(קריאות|פתוחות|עזרה|הנחיות|דוח)$/.test(cmd)) cmd = '!' + cmd;
+    if (/^!(דוח|report)(?=\s|$)/i.test(cmd)) return [{ type: 'report' }]; // the morning report, to the group, now
     if (/^!(קריאות|פתוחות|open)(?=\s|$)/i.test(cmd)) {
       const list = formatOpenList(store.openTickets(), { withHelp: true });
       // Default: send the list privately to whoever asked, and only mark 📩 in the group.

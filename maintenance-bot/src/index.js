@@ -7,7 +7,7 @@ import { createClassifier } from './classifier.js';
 import { createRulesClassifier } from './rules-classifier.js';
 import { createAgent, WELCOME_TEXT, privateCommand } from './agent.js';
 import { startWhatsApp } from './whatsapp.js';
-import { startScheduler } from './scheduler.js';
+import { startScheduler, buildDailySummary } from './scheduler.js';
 import { createWeb } from './web.js';
 
 const logger = console;
@@ -66,7 +66,9 @@ const wa = startWhatsApp({
     const actions = await agent.handleMessage(msg);
     const groupId = getGroupId();
     for (const a of actions) {
-      if (a.type === 'private') {
+      if (a.type === 'report') {
+        await wa.sendText(groupId, buildDailySummary(store));
+      } else if (a.type === 'private') {
         await wa.sendText(msg.senderJid, a.text).catch((e) => logger.error('[wa] private reply failed', e.message));
       } else if (a.type === 'react') {
         await wa.react(groupId, msg.key, a.emoji);
