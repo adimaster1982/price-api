@@ -10,6 +10,7 @@ import {
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   Browsers,
   WAMessageStubType,
 } from '@whiskeysockets/baileys';
@@ -41,6 +42,20 @@ function extract(m) {
   return { text, quotedId: ctx?.stanzaId || null, mediaKind };
 }
 
+// The WhatsApp Web version the bot presents. WhatsApp refuses versions that are too old
+// (connection closed with 405 "client too old"), and the version bundled with the library ages,
+// so it is read from web.whatsapp.com on every connect. WA_VERSION=2.3000.123 forces one.
+async function resolveVersion(logger) {
+  const forced = (process.env.WA_VERSION || '').match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (forced) return { version: forced.slice(1).map(Number), source: 'WA_VERSION' };
+  const web = await fetchLatestWaWebVersion().catch(() => null);
+  if (web?.isLatest) return { version: web.version, source: 'web.whatsapp.com' };
+  const lib = await fetchLatestBaileysVersion().catch(() => null);
+  if (lib?.version) return { version: lib.version, source: 'baileys (may be outdated)' };
+  logger.warn('[wa] could not resolve the WhatsApp Web version – using the bundled one');
+  return { version: undefined, source: 'bundled' };
+}
+
 const userPart = (jid) => String(jid).split('@')[0].split(':')[0];
 
 const EXT = { image: 'jpg', audio: 'ogg', video: 'mp4', document: 'bin' };
@@ -50,12 +65,16 @@ export function startWhatsApp({ dataDir, pairingPhone = '', getGroupId, onMessag
   const mediaDir = path.join(dataDir, 'media');
   fs.mkdirSync(mediaDir, { recursive: true });
 
-  const state = { sock: null, connected: false, qrDataUrl: null, pairingCode: null, me: null };
+  const state = { sock: null, connected: false, qrDataUrl: null, pairingCode: null, me: null, version: '', failures: 0 };
   const waLogger = pino({ level: 'warn' });
 
   async function connect() {
     const { state: auth, saveCreds } = await useMultiFileAuthState(authDir);
-    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+    const { version, source } = await resolveVersion(logger);
+    if (version && version.join('.') !== state.version) {
+      state.version = version.join('.');
+      logger.info(`[wa] WhatsApp Web version ${state.version} (${source})`);
+    }
     const sock = makeWASocket({
       auth,
       version,
@@ -91,6 +110,7 @@ export function startWhatsApp({ dataDir, pairingPhone = '', getGroupId, onMessag
       }
       if (u.connection === 'open') {
         state.connected = true;
+        state.failures = 0;
         state.qrDataUrl = null;
         state.pairingCode = null;
         state.me = sock.user;
@@ -104,10 +124,16 @@ export function startWhatsApp({ dataDir, pairingPhone = '', getGroupId, onMessag
         if (code === DisconnectReason.loggedOut) {
           logger.error('[wa] logged out – deleting session; scan the QR again');
           fs.rmSync(authDir, { recursive: true, force: true });
-        } else {
-          logger.warn(`[wa] connection closed (${code}) – reconnecting`);
+          state.failures = 0; // show the new QR right away
         }
-        setTimeout(() => connect().catch((e) => logger.error('[wa] reconnect failed', e)), 3000);
+        // Back off on repeated failures (3s, 6s, 12s … up to 5 min) instead of hammering WhatsApp.
+        state.failures = (state.failures || 0) + 1;
+        const delay = Math.min(3000 * 2 ** Math.min(state.failures - 1, 7), 300_000);
+        if (code !== DisconnectReason.loggedOut) {
+          const hint = code === 405 ? ' – WhatsApp rejected the client version, retrying with the current one' : '';
+          logger.warn(`[wa] connection closed (${code})${hint} – reconnecting in ${Math.round(delay / 1000)}s`);
+        }
+        setTimeout(() => connect().catch((e) => logger.error('[wa] reconnect failed', e)), delay);
       }
     });
 
