@@ -17,12 +17,14 @@ const LOW = /(לא דחוף|כשיתפנה|כשיהיה זמן|נורה|ניקי
 const NEW_HINT = /(עוד תקלה|תקלה נוספת|תקלה חדשה|בעיה נוספת|בנוסף)/;
 // Phrases that contain a fault word but mean the opposite ("no problem").
 const NOT_FAULT = /(אין בעיה|אין בעיות|בלי בעיה|לא בעיה|אין תקלה|אין תקלות|ללא תקלות)/g;
+// "444 ממתינה לרובוט": the machine is idle, waiting for something – a ticket when none is open.
+const WAITING_FOR = /(ממתינ\S*|מחכה|מחכים|עומדת|עומד)\s+ל\S+/;
 const QUERY = /^(\?|מה (פתוח|המצב|הסטטוס)|יש (משהו )?פתוח|כמה (קריאות )?פתוח|מה עם|מי מטפל|איפה עומד)/;
 
 // Words that mean the problem is in the robot / take-out (runner, sprue, gripper, vacuum).
 const ROBOT_HINT = /(רנר|ראנר|ספרו|runner|sprue|גריפר|תפסנית|ואקום|וקום|לא שולף|לא מוציא|מפיל|מוצרים נופלים|נופלים מוצרים)/i;
 // A request to do something on a machine ("please check 339", "no air gauge on 667, please fit one").
-const REQUEST = /(תבדקו|תבדוק|לבדוק|בבקשה ל|צריך ל|להחליף|להתקין|לשים|לתקן|אין שעון|^אין |\. ?אין |חסר )/;
+const REQUEST = /(תבדקו|תבדוק|לבדוק|בבקשה ל|צריך ל|להחליף|להתקין|לשים|לתקן|אין שעון|^אין |\. ?אין |חסר |לעשות|לבצע|להכין|לחבר|לנתק|להעביר|להרכיב|לפרק|לסדר|לטפל|לכוון|לכייל|להוסיף|לנקות|דרוש|נדרש|צריך|חסר|חסרה|חסרים)/;
 
 const EQUIPMENT = [
   "צ'ילר", 'צילר', 'צ׳ילר', 'מדחס', 'קומפרסור', 'מייבש', 'רובוט', 'מסוע', 'תבנית', 'מגרסה', 'טוחנת',
@@ -112,7 +114,7 @@ export function createRulesClassifier() {
 
     // A fault word, or a photo with a machine name (people often just send a picture + "machine 7 ...").
     const photoReport = hasMedia && machine && !has(CLOSE, t) && !QUERY.test(t);
-    const machineRequest = machine && has(REQUEST, t);
+    const machineRequest = machine && (has(REQUEST, t) || has(WAITING_FOR, t));
     if ((has(FAULT, tf) && t.length >= 6) || photoReport || machineRequest) {
       const priority = has(/לא דחוף|כשיתפנה|כשיהיה זמן/, t) ? 'low' : has(URGENT, t) ? 'urgent' : has(LOW, t) ? 'low' : 'normal';
       let title = makeTitle(t);

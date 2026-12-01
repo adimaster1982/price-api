@@ -118,3 +118,16 @@ test('bare machine numbers are exactly 3 digits', () => {
   assert.equal(extractMachine('12 מוצרים נפלו'), '');
   assert.equal(extractMachine('1234 נתקע'), '');
 });
+
+test('waiting-for and work requests on a machine open a ticket', async () => {
+  const a = await c('444 ממתינה לרובוט');
+  assert.equal(a.action, 'new_ticket'); assert.equal(a.machine, 'מכונה 444'); assert.match(a.title, /רובוט/);
+  const b = await c('מכונה 333 לעשות רובוט\nתודה.');
+  assert.equal(b.action, 'new_ticket'); assert.equal(b.machine, 'מכונה 333');
+  // With an open ticket on the machine, "waiting for" is a status change, not a new ticket.
+  const open444 = [{ id: 7, machine: 'מכונה 444', title: 'נזילה', status: 'open', priority: 'normal', assignee: '', created_at: new Date().toISOString() }];
+  const d = await classify({ text: '444 ממתינה לרובוט', sender: 'x', openTickets: open444, recent: [] });
+  assert.equal(d.action, 'status_change'); assert.equal(d.ticket_id, 7); assert.equal(d.new_status, 'waiting_parts');
+  // Still nothing without a machine number.
+  assert.equal((await c('צריך לעשות סדר במחסן')).action, 'ignore');
+});
