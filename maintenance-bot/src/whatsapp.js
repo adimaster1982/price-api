@@ -111,6 +111,7 @@ export function startWhatsApp({ dataDir, pairingPhone = '', getGroupId, onMessag
       if (u.connection === 'open') {
         state.connected = true;
         state.failures = 0;
+        state.loggedOut = false;
         state.qrDataUrl = null;
         state.pairingCode = null;
         state.me = sock.user;
@@ -125,6 +126,7 @@ export function startWhatsApp({ dataDir, pairingPhone = '', getGroupId, onMessag
           logger.error('[wa] logged out – deleting session; scan the QR again');
           fs.rmSync(authDir, { recursive: true, force: true });
           state.failures = 0; // show the new QR right away
+          state.loggedOut = true; // needs a person to link again (watchdog sends an SMS)
         }
         // Back off on repeated failures (3s, 6s, 12s … up to 5 min) instead of hammering WhatsApp.
         state.failures = (state.failures || 0) + 1;

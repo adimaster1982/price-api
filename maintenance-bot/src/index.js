@@ -8,6 +8,7 @@ import { createRulesClassifier } from './rules-classifier.js';
 import { createAgent, WELCOME_TEXT, privateCommand } from './agent.js';
 import { startWhatsApp } from './whatsapp.js';
 import { startScheduler, buildDailySummary } from './scheduler.js';
+import { startWatchdog } from './watchdog.js';
 import { createWeb } from './web.js';
 
 const logger = console;
@@ -81,6 +82,7 @@ const wa = startWhatsApp({
 });
 
 startScheduler({ store, config, wa, getGroupId, logger });
+startWatchdog({ wa, config, logger });
 
 createWeb({ store, config, wa, getGroupId, setGroupId, logger }).listen(config.port, () => {
   logger.info(`[web] dashboard: http://localhost:${config.port}`);

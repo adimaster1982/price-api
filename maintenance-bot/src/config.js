@@ -27,6 +27,11 @@ export const config = {
   // "קריאות" in the group: 'private' = list sent privately to whoever asked (default), 'group' = reply in the group
   listReply: env.LIST_REPLY === 'group' ? 'group' : 'private',
 
+  // Watchdog: SMS (from the bot's SIM, via Termux:API) when WhatsApp is down, restart + self-update
+  alertPhones: (env.ALERT_PHONES || env.MANAGER_PHONES || '').split(',').map((s) => s.replace(/\D/g, '')).filter(Boolean),
+  alertAfterMin: num(env.ALERT_AFTER_MIN, 15),
+  restartAfterMin: num(env.RESTART_AFTER_MIN, 30),
+
   // Dashboard
   dashboardUser: env.DASHBOARD_USER || 'admin',
   dashboardPass: env.DASHBOARD_PASS || '',

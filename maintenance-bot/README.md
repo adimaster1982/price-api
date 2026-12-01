@@ -81,6 +81,7 @@ docker compose up -d --build
 | `URGENT_ESCALATE_HOURS` | 2 | קריאה דחופה שפתוחה יותר מזה תגרום להודעה פרטית למנהל |
 | `NORMAL_ESCALATE_HOURS` | 48 | אותו דבר לקריאה רגילה |
 | `GROUP_FEEDBACK` | `react` | `react` = רק אימוג'י על ההודעה (📝 🔧 ⏳ ✅). `messages` = הודעת טקסט על כל פתיחה וסגירה |
+| `ALERT_AFTER_MIN` / `RESTART_AFTER_MIN` | 15 / 30 | ניתוק מוואטסאפ: SMS למנהל (דרך Termux:API) / הפעלה מחדש עם עדכון קוד אוטומטי |
 | `MORNING_REPORT` | `08:00` | דוח קריאות פתוחות לקבוצה בימים א'-ה' (עם הנחיות סגירה). `off` לכיבוי. בשישי-שבת לא נשלחות הודעות מתוזמנות |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | מודל הסיווג במצב Claude |
 
