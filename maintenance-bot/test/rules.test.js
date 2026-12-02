@@ -131,3 +131,14 @@ test('waiting-for and work requests on a machine open a ticket', async () => {
   // Still nothing without a machine number.
   assert.equal((await c('צריך לעשות סדר במחסן')).action, 'ignore');
 });
+
+test('English fault messages (copied from the machine screen)', async () => {
+  const { categorize } = await import('../src/categories.js');
+  const d = await c('ב554 control card 2 defective');
+  assert.equal(d.action, 'new_ticket'); assert.equal(d.machine, 'מכונה 554');
+  assert.equal(categorize('ב554 control card 2 defective'), 'control');
+  assert.equal((await c('339 hydraulic oil leak')).action, 'new_ticket');
+  assert.equal(categorize('339 hydraulic oil leak'), 'hydraulic');
+  assert.equal((await c('447 thermocouple zone 3 error')).action, 'new_ticket');
+  assert.equal((await c('good morning')).action, 'ignore');
+});

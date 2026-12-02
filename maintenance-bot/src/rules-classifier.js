@@ -19,6 +19,8 @@ const NEW_HINT = /(עוד תקלה|תקלה נוספת|תקלה חדשה|בעי�
 const NOT_FAULT = /(אין בעיה|אין בעיות|בלי בעיה|לא בעיה|אין תקלה|אין תקלות|ללא תקלות)/g;
 // "444 ממתינה לרובוט": the machine is idle, waiting for something – a ticket when none is open.
 const WAITING_FOR = /(ממתינ\S*|מחכה|מחכים|עומדת|עומד)\s+ל\S+/;
+// English: technicians often copy the machine's screen message ("control card 2 defective").
+const FAULT_EN = /\b(defect(ive)?|faulty|fault|failure|fail(ed|s)?|broken|break|error|alarm|not working|doesn'?t work|stuck|jammed|leak(ing|age)?|damaged|burn(t|ed)?|short circuit|overheat(ing)?|overload|no signal|no power|missing|replace|repair|malfunction|emergency|tripped|crack(ed)?|noise|vibration|warning)\b/i;
 const QUERY = /^(\?|מה (פתוח|המצב|הסטטוס)|יש (משהו )?פתוח|כמה (קריאות )?פתוח|מה עם|מי מטפל|איפה עומד)/;
 
 // Words that mean the problem is in the robot / take-out (runner, sprue, gripper, vacuum).
@@ -123,7 +125,7 @@ export function createRulesClassifier() {
       // is a new ticket too – unless it is a Reply, or the open ticket is a generic "machine fault".
       const otherEquipment =
         !replyToTicket && eqMsg.type && target?.eq_type && eqMsg.type !== target.eq_type && target.category !== 'machine_general';
-      if (!((otherMachine || otherEquipment) && has(FAULT, tf))) {
+      if (!((otherMachine || otherEquipment) && (has(FAULT, tf) || has(FAULT_EN, tf)))) {
         const note = makeTitle(t);
         if (has(CLOSE, t) && !has(/לא (תוקן|עובד|תקין)|עדיין|יטופל|יתוקן|לטפל|לתקן/, t)) return { ...base, action: 'close', ticket_id: ticketId, note };
         if (has(WAITING, t)) return { ...base, action: 'status_change', ticket_id: ticketId, new_status: 'waiting_parts', note };
@@ -135,7 +137,7 @@ export function createRulesClassifier() {
     // A fault word, or a photo with a machine name (people often just send a picture + "machine 7 ...").
     const photoReport = hasMedia && machine && !has(CLOSE, t) && !QUERY.test(t);
     const machineRequest = machine && (has(REQUEST, t) || has(WAITING_FOR, t));
-    if ((has(FAULT, tf) && t.length >= 6) || photoReport || machineRequest) {
+    if (((has(FAULT, tf) || has(FAULT_EN, tf)) && t.length >= 6) || photoReport || machineRequest) {
       const priority = has(/לא דחוף|כשיתפנה|כשיהיה זמן/, t) ? 'low' : has(URGENT, t) ? 'urgent' : has(LOW, t) ? 'low' : 'normal';
       let title = makeTitle(t);
       if (ROBOT_HINT.test(t) && !/רובוט/.test(t)) title = `רובוט – ${title}`;
