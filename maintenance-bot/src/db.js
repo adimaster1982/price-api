@@ -252,6 +252,10 @@ export class Store {
     return this.db.prepare('SELECT * FROM equipment ORDER BY type, CAST(number AS INTEGER)').all();
   }
 
+  hasEquipmentList() {
+    return !!this.db.prepare('SELECT 1 FROM equipment LIMIT 1').get();
+  }
+
   findEquipment(type, number) {
     if (!type || !number) return null;
     return this.db.prepare('SELECT * FROM equipment WHERE type = ? AND number = ? LIMIT 1').get(type, String(Number(number))) || null;

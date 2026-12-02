@@ -11,7 +11,7 @@ const CLOSE = /(תוקן|תוקנה|תיקנתי|תיקנו|סגור|נסגר|ל
 const WAITING = /(ממתינ|ממתין|מחכה|מחכים|הוזמן|הזמנתי|הזמנו|להזמין|חלק חילוף|ספק|חסר חלק|אין חלק)/;
 const PROGRESS = /(מטפל|בטיפול|בדרך|אני על זה|לוקח את|לקחתי|מתחיל|התחלתי|הגעתי|אגיע|עובד על זה|בודק)/;
 const FIRST_PERSON = /(^|\s)(אני|אנחנו|לקחתי|הגעתי|אגיע|התחלתי|הזמנתי|תיקנתי|סיימתי|בודק|מטפל)(\s|$)/;
-const FAULT = /(תקלה|שרוף|שרופ|מקולקל|לא תקין|לא דולק|כבה|כבוי|חסום|סתום|לא יורד|לא עולה|תקול|לא עובד|לא עובדת|לא נדלק|לא נדלקת|נתקע|תקוע|דולף|דולפת|דליפ|נוזל|שבור|נשבר|נשברה|עצר|עוצר|עומדת|עומד|רעש|חם מדי|מתחמם|לא מקרר|לא מחמם|קצר|שריפ|עשן|ריח שרוף|אזעקה|התראה|alarm|error|שגיאה|לא תופס|לא סוגר|לא פותח|בעיה|לתקן|צריך טכנאי|צריך חשמלאי|קפץ|נפל|נפלה|נופל|מפיל|נופלות|סדוק|זורק|לא מוציא|לא שולף|לא מוריד|לא משחרר|משתחרר|רופף|מטפטף|טפטוף|נזיל|רנר|ראנר|ספרו|runner|sprue|גריפר|תפסנית|ואקום|וקום|הוט ראנר|hot runner|פלאש|flash|שורט|short|חסר מילוי|בועות|שקיעות|עיוות|נקודות שחורות|חוטים|פין שבור|פינים|נקרע|לחץ נמוך|לחץ גבוה|ברז|פיצוץ)/i;
+const FAULT = /(תקלה|חור|חורים|סדק|קרוע|פרוץ|שרוף|שרופ|מקולקל|לא תקין|לא דולק|כבה|כבוי|חסום|סתום|לא יורד|לא עולה|תקול|לא עובד|לא עובדת|לא נדלק|לא נדלקת|נתקע|תקוע|דולף|דולפת|דליפ|נוזל|שבור|נשבר|נשברה|עצר|עוצר|עומדת|עומד|רעש|חם מדי|מתחמם|לא מקרר|לא מחמם|קצר|שריפ|עשן|ריח שרוף|אזעקה|התראה|alarm|error|שגיאה|לא תופס|לא סוגר|לא פותח|בעיה|לתקן|צריך טכנאי|צריך חשמלאי|קפץ|נפל|נפלה|נופל|מפיל|נופלות|סדוק|זורק|לא מוציא|לא שולף|לא מוריד|לא משחרר|משתחרר|רופף|מטפטף|טפטוף|נזיל|רנר|ראנר|ספרו|runner|sprue|גריפר|תפסנית|ואקום|וקום|הוט ראנר|hot runner|פלאש|flash|שורט|short|חסר מילוי|בועות|שקיעות|עיוות|נקודות שחורות|חוטים|פין שבור|פינים|נקרע|לחץ נמוך|לחץ גבוה|ברז|פיצוץ)/i;
 const URGENT = /(עצר|עוצר|עומדת|עומד|דחוף|מיידי|מייד|שריפ|עשן|קצר|חשמל|דליפ|דולף|בטיחות|סכנה|פציע|נפגע|השבת|ייצור עומד|קו עומד)/;
 const LOW = /(לא דחוף|כשיתפנה|כשיהיה זמן|נורה|ניקיון|שלט|קוסמטי)/;
 const NEW_HINT = /(עוד תקלה|תקלה נוספת|תקלה חדשה|בעיה נוספת|בנוסף)/;
@@ -91,19 +91,39 @@ export function createRulesClassifier() {
         if (match.length === 1) ticketId = match[0].id;
       }
     }
+    const eqMsg = detectEquipment(t, machine);
+    const sameEquipment = (x) => (eqMsg.type === 'injection' ? ['injection', ''].includes(x.eq_type || '') : x.eq_type === eqMsg.type);
+    const updateIntent = has(CLOSE, t) || has(WAITING, t) || has(PROGRESS, t);
     if (!ticketId && machine && !NEW_HINT.test(t)) {
       const nums = machine.match(/\d+/g) || [];
-      const match = openTickets.filter(
+      let match = openTickets.filter(
         (x) => sameMachine(x.machine, machine) || (nums.length && nums.some((n) => (x.machine.match(/\d+/g) || []).includes(n)))
       );
+      // Several open tickets on the machine: the one on the same equipment (robot / oven / the machine itself).
+      if (match.length > 1 && eqMsg.type) {
+        const same = match.filter(sameEquipment);
+        if (same.length) match = same;
+      }
       if (match.length === 1) ticketId = match[0].id;
+      else if (match.length > 1 && updateIntent && !has(FAULT, tf)) {
+        return {
+          ...base,
+          action: 'query',
+          reply: `יש ${match.length} קריאות פתוחות על ${machine} – לאיזו הכוונה? כתבו את מספר הקריאה, למשל \`#${match[0].id} תוקן\`\n` +
+            match.map((x) => `#${x.id} ${x.title}`).join('\n'),
+        };
+      }
     }
 
     if (ticketId) {
       // A reply that clearly reports a different machine's fault is a new ticket.
       const target = openTickets.find((x) => x.id === ticketId);
       const otherMachine = machine && target?.machine && !sameMachine(machine, target.machine);
-      if (!(otherMachine && has(FAULT, tf))) {
+      // A new fault on other equipment of the same machine ("חור בתנור ב453" while the robot of 453 is open)
+      // is a new ticket too – unless it is a Reply, or the open ticket is a generic "machine fault".
+      const otherEquipment =
+        !replyToTicket && eqMsg.type && target?.eq_type && eqMsg.type !== target.eq_type && target.category !== 'machine_general';
+      if (!((otherMachine || otherEquipment) && has(FAULT, tf))) {
         const note = makeTitle(t);
         if (has(CLOSE, t) && !has(/לא (תוקן|עובד|תקין)|עדיין|יטופל|יתוקן|לטפל|לתקן/, t)) return { ...base, action: 'close', ticket_id: ticketId, note };
         if (has(WAITING, t)) return { ...base, action: 'status_change', ticket_id: ticketId, new_status: 'waiting_parts', note };

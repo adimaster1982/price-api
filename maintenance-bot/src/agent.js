@@ -277,6 +277,11 @@ export function createAgent({ store, classify, logger = console, recentSize = 8,
 
     if (decision.action === 'new_ticket') {
       const eq = detectEquipment(text, decision.machine || '');
+      // "חור בתנור ב453": 453 is the machine, not a dryer number – the dryer of machine 453.
+      const machineNo = (decision.machine || '').match(/\d{3}/)?.[0];
+      if (['dryer', 'color', 'heater', 'chiller'].includes(eq.type) && eq.number && eq.number === machineNo && store.hasEquipmentList() && !store.findEquipment(eq.type, eq.number)) {
+        eq.number = '';
+      }
       // "תנור 705": 705 is the dryer's number, not an injection machine.
       const machine = ['dryer', 'color', 'heater', 'chiller'].includes(eq.type) && eq.number ? `${EQ_TYPES[eq.type]} ${eq.number}` : decision.machine;
       const t = store.createTicket({

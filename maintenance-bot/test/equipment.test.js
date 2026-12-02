@@ -72,3 +72,32 @@ test('update and close by equipment type + 2-digit number', async () => {
   await agent.handleMessage(m('3', 'ממנן 21 תוקן', '2'));
   assert.equal(store.getTicket(1).status, 'closed');
 });
+
+test('a fault on other equipment of the same machine opens a new ticket; ambiguous updates ask for #', async () => {
+  const store = openDb(':memory:');
+  store.replaceEquipment(parseEquipmentRows([...ROWS, ['Injection Machines', 'EIM-T453', 'מכונה 453', '453'], ['robots', 'ERT-T453', 'רובוט 453', '453']]));
+  const agent = createAgent({ store, classify: createRulesClassifier(), logger: { info() {}, warn() {}, error() {} } });
+  const m = (id, text, phone = '1') => ({ id, text, sender: 'x', senderPhone: phone, quotedId: null, media: null });
+  await agent.handleMessage(m('1', '453 מפיל מוצרים'));
+  assert.equal(store.getTicket(1).eq_type, 'robot');
+  await agent.handleMessage(m('2', 'יש חור בתנור למעלה ב453', '2'));
+  const t2 = store.getTicket(2);
+  assert.ok(t2, 'second ticket opened');
+  assert.equal(t2.machine, 'מכונה 453', 'the dryer of machine 453, not "dryer 453"');
+  assert.equal(t2.eq_type, 'dryer'); assert.equal(t2.eq_number, '');
+  assert.equal(t2.category, 'peripheral');
+  // Updates go to the matching equipment's ticket.
+  await agent.handleMessage(m('3', 'תנור 453 בטיפול', '3'));
+  assert.equal(store.getTicket(2).status, 'in_progress');
+  await agent.handleMessage(m('4', '453 רובוט תוקן', '3'));
+  assert.equal(store.getTicket(1).status, 'closed');
+  // No equipment word -> the ticket on the machine itself, not the oven's.
+  await agent.handleMessage(m('5', '453 נזילת שמן', '4'));
+  await agent.handleMessage(m('6', '453 אני בדרך', '5'));
+  assert.equal(store.openTickets().find((t) => t.eq_type === 'injection').status, 'in_progress');
+  // Two open tickets on the same equipment -> ask for the ticket number.
+  await agent.handleMessage(m('7', '453 תקלה נוספת – פיה סתומה', '6'));
+  const r = await agent.handleMessage(m('8', '453 תוקן', '7'));
+  assert.match(r[0].text, /כתבו את מספר הקריאה/);
+  assert.equal(store.openTickets().length, 3, 'nothing closed by mistake');
+});
