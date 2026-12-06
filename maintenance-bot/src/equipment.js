@@ -62,7 +62,7 @@ const TYPE_WORDS = [
   ['heater', /(מחמם|בקר טמפ|בקר טמפרטורה|TCU|ווסת|חימום תבנית|regloplas|wensui)/i],
   ['dryer', /(ייבשן|יבשן|מייבש|ייבוש|תנור|dryer|moretto|matsui)/i],
   ['chiller', /(צ'ילר|צ׳ילר|צילר|chiller)/i],
-  ['robot', /(רובוט|גריפר|תפסנית|ואקום|וקום|רנר|(?<!הוט )ראנר|ספרו|(?<!hot )runner|sprue|מפיל|נופל|לא שולף|לא מוציא|harmo|wemo|viper|yushin|sepro|wittmann)/i],
+  ['robot', /(רובוט|רובט|גריפר|תפסנית|ואקום|וקום|רנר|(?<!הוט )ראנר|ספרו|(?<!hot )runner|sprue|מפיל|נופל|לא שולף|לא מוציא|harmo|wemo|viper|yushin|sepro|wittmann)/i],
 ];
 
 /**

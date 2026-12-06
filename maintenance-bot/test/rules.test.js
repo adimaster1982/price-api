@@ -169,3 +169,15 @@ test('👍 is an acknowledgement, not a closing; ✅ and "תוקן" close', asyn
   assert.equal((await ask('✅')).action, 'close');
   assert.equal((await ask('תוקן')).action, 'close');
 });
+
+test('setup requests ("סטאפ", "סט\"פ") open a setup ticket; "רובט" is a robot', async () => {
+  const { categorize } = await import('../src/categories.js');
+  const { detectEquipment } = await import('../src/equipment.js');
+  for (const t of ['449 סטאפ רובט  תודה', '454 סט"פ רובוט']) {
+    const d = await c(t);
+    assert.equal(d.action, 'new_ticket', t);
+    assert.equal(categorize(t), 'setup', t);
+    assert.equal(detectEquipment(t, d.machine).type, 'robot', t);
+  }
+  assert.equal(categorize('444 נזילות יטופל לאחר הורדת תבנית'), 'mold', 'a leak is still a mold fault');
+});

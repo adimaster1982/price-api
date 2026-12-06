@@ -6,7 +6,7 @@ export const CATEGORIES = [
   { key: 'pneumatic', label: 'אוויר ופנאומטיקה', re: /(שעון אוויר|לחץ אוויר|אוויר|פנאומט|מדחס|קומפרסור|ונטיל)/i },
   { key: 'hydraulic', label: 'הידראוליקה', re: /(hydraulic|\boil\b|\bvalve\b|\bpump\b|\bseal\b|הידראול|שמן|שסתום|ולבו|צילינדר הידראולי|לחץ נמוך|לחץ גבוה|לחץ הזרקה|זרנוק|אטם|משאבה)/i },
   { key: 'peripheral', label: 'ציוד היקפי', re: /(תנור|מחמם|ממנן|מינון|דוזר|בקר טמפ|TCU|יבשן|יבשנים|ייבשן|מייבש|מזין|מערבל|מטען|לואדר|loader|מגרסה|טוחנת)/i },
-  { key: 'robot', label: 'רובוט', re: /(רובוט|גריפר|תפסנית|ואקום|וקום|\bVG\b|רנר|(?<!הוט )ראנר|ספרו|sprue|(?<!hot )runner|מפיל|נופל|לא שולף|לא מוציא|זרוע|Yushin|Sepro|Wittmann|Harmo)/i },
+  { key: 'robot', label: 'רובוט', re: /(רובוט|רובט|גריפר|תפסנית|ואקום|וקום|\bVG\b|רנר|(?<!הוט )ראנר|ספרו|sprue|(?<!hot )runner|מפיל|נופל|לא שולף|לא מוציא|זרוע|Yushin|Sepro|Wittmann|Harmo)/i },
   { key: 'mold', label: 'תבנית', re: /(תבנית|תבניות|הוט ראנר|hot runner|פינים|פין |מפלטים|אינסרט|insert|ליבה|קוויטי|cavity)/i },
   { key: 'electrical', label: 'חשמל', re: /(\bfuse\b|\bmotor\b|\bcable\b|\bsensor\b|short circuit|no power|\bpower supply\b|\brelay\b|\bbreaker\b|חשמל|קצר|פאזה|נתיך|פיוז|מפסק|ממסר|מגען|כבל|חיווט|מנוע|סנסור|חיישן|ספק כוח|נשרף|קפץ|נורה|תאורה|לא נדלק|אין מתח)/i },
   { key: 'heating', label: 'חימום צילינדר ופיה', re: /(heater band|thermocouple|temperature|\bheating\b|גוף חימום|גופי חימום|חימום|טרמוקפל|תרמוקפל|thermocouple|פיה קרה|לא מגיע לטמפ|טמפרטורה|זון|zone)/i },
@@ -14,7 +14,7 @@ export const CATEGORIES = [
   { key: 'material', label: 'חומר גלם והזנה', re: /(חומר גלם|אין חומר|חוסר חומר|לא מגיע חומר|הזנה|משפך|יניקה|גרגירים|גרנולים)/i },
   { key: 'quality', label: 'איכות מוצר', re: /(פלאש|flash|שורט|short|חסר מילוי|בועות|שקיעות|עיוות|נקודות שחורות|חוטים|כתמים|שריטות|מידות|פסולים|פסול|ריג'קט|reject)/i },
   { key: 'safety', label: 'בטיחות', re: /(בטיחות|חירום|מגן|גדר|דלת|סכנה|פציע|נפגע)/i },
-  { key: 'setup', label: 'כיוון והחלפת תבנית', re: /(כיוון|כיול|החלפת תבנית|הורדת תבנית|הרכבת תבנית|סט אפ|setup|הסבה)/i },
+  { key: 'setup', label: 'סטאפ, כיוון והחלפת תבנית', re: /(סטאפ|סט"פ|סט״פ|סטפ|סט אפ|set up|כיוון|כיול|החלפת תבנית|הורדת תבנית|הרכבת תבנית|סט אפ|setup|הסבה)/i },
   { key: 'control', label: 'בקרה ותוכנה', re: /(מסך|תוכנה|PLC|בקר|שגיאה|error|alarm|אזעקה|התראה|תקשורת|מחשב|אתחול|reset|קוד |כרטיס|control|card|board|module|מודול|I\/O|display|screen|software|communication|encoder|אנקודר)/i },
   { key: 'mechanical', label: 'מכונה – מכני', re: /(בורג|פיה|נוזל|דוחף|מפלט|נעילה|ברכיים|טוגל|מצמד|שבור|נשבר|סדוק|רעש|פלטה|עמוד|מוט|רצועה|שרשרת|מיסב|גלגל|רופף|משתחרר)/i },
 ];
@@ -28,6 +28,8 @@ const BY_EQUIPMENT = { robot: 'robot', dryer: 'peripheral', color: 'peripheral',
 /** text + optional context { eqType, machine } -> category key */
 export function categorize(text = '', { eqType = '', machine = '' } = {}) {
   if (/(הוט ראנר|hot runner)/i.test(text)) return 'mold'; // the mold's heating system, not a peripheral heater
+  // A setup request ("449 סטאפ רובוט") is planned work, not a breakdown – even when it names the robot.
+  if (/(סטאפ|סט"פ|סט״פ|סטפ|סט אפ|\bsetup\b|\bset up\b|הסבה)/i.test(text)) return 'setup';
   for (const c of CATEGORIES) if (c.re.test(text)) return c.key;
   if (BY_EQUIPMENT[eqType]) return BY_EQUIPMENT[eqType];
   if (eqType === 'injection' || /\d{3}/.test(machine)) return MACHINE_GENERAL.key;
