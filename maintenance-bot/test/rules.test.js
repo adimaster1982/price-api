@@ -161,3 +161,11 @@ test('"waiting for" in every form ("ממתין" ends with a final nun)', async (
     assert.equal((await c(t)).action, 'new_ticket', t);
   }
 });
+
+test('👍 is an acknowledgement, not a closing; ✅ and "תוקן" close', async () => {
+  const open = [{ id: 3, machine: 'מכונה 447', title: 'שסתום', status: 'open', priority: 'normal', assignee: '', created_at: new Date().toISOString() }];
+  const ask = (text) => classify({ text, sender: 'x', replyToTicket: 3, openTickets: open, recent: [] });
+  assert.notEqual((await ask('👍')).action, 'close');
+  assert.equal((await ask('✅')).action, 'close');
+  assert.equal((await ask('תוקן')).action, 'close');
+});
