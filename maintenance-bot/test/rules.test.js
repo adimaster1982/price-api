@@ -142,3 +142,16 @@ test('English fault messages (copied from the machine screen)', async () => {
   assert.equal((await c('447 thermocouple zone 3 error')).action, 'new_ticket');
   assert.equal((await c('good morning')).action, 'ignore');
 });
+
+test('"does not …" faults; a negated closing word never closes a ticket', async () => {
+  for (const t of ['תנור 601/602לא נכנס לעבודה', 'תנור 703\nלא נכנס לעבודה', '223 לא נסגרת תבנית']) {
+    assert.equal((await c(t)).action, 'new_ticket', t);
+  }
+  const open223 = [{ id: 9, machine: 'מכונה 223', title: 'רעש', status: 'open', priority: 'normal', assignee: '', created_at: new Date().toISOString() }];
+  const d = await classify({ text: '223 לא נסגרת תבנית', sender: 'x', openTickets: open223, recent: [] });
+  assert.notEqual(d.action, 'close');
+  const e = await classify({ text: '223 עדיין לא נסגר', sender: 'x', openTickets: open223, recent: [] });
+  assert.notEqual(e.action, 'close');
+  const f = await classify({ text: '223 תוקן', sender: 'x', openTickets: open223, recent: [] });
+  assert.equal(f.action, 'close', 'a real closing still works');
+});
