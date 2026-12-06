@@ -155,3 +155,9 @@ test('"does not …" faults; a negated closing word never closes a ticket', asyn
   const f = await classify({ text: '223 תוקן', sender: 'x', openTickets: open223, recent: [] });
   assert.equal(f.action, 'close', 'a real closing still works');
 });
+
+test('"waiting for" in every form ("ממתין" ends with a final nun)', async () => {
+  for (const t of ['122 ממתין לרובוט תודה', '444 ממתינה לרובוט', '331 מחכה לחשמלאי', '228 ממתינים לתבנית']) {
+    assert.equal((await c(t)).action, 'new_ticket', t);
+  }
+});

@@ -18,7 +18,7 @@ const NEW_HINT = /(עוד תקלה|תקלה נוספת|תקלה חדשה|בעי�
 // Phrases that contain a fault word but mean the opposite ("no problem").
 const NOT_FAULT = /(אין בעיה|אין בעיות|בלי בעיה|לא בעיה|אין תקלה|אין תקלות|ללא תקלות)/g;
 // "444 ממתינה לרובוט": the machine is idle, waiting for something – a ticket when none is open.
-const WAITING_FOR = /(ממתינ\S*|מחכה|מחכים|עומדת|עומד)\s+ל\S+/;
+const WAITING_FOR = /(ממתין|ממתינה|ממתינים|ממתינות|מחכה|מחכים|מחכות|עומדת|עומד|עומדים)\s+ל\S+/;
 // English: technicians often copy the machine's screen message ("control card 2 defective").
 const FAULT_EN = /\b(defect(ive)?|faulty|fault|failure|fail(ed|s)?|broken|break|error|alarm|not working|doesn'?t work|stuck|jammed|leak(ing|age)?|damaged|burn(t|ed)?|short circuit|overheat(ing)?|overload|no signal|no power|missing|replace|repair|malfunction|emergency|tripped|crack(ed)?|noise|vibration|warning)\b/i;
 const QUERY = /^(\?|מה (פתוח|המצב|הסטטוס)|יש (משהו )?פתוח|כמה (קריאות )?פתוח|מה עם|מי מטפל|איפה עומד)/;
