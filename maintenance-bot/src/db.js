@@ -291,27 +291,28 @@ export class Store {
 
   /**
    * Set the handling priority of an open ticket (1 = first), or null for automatic.
-   * Other manual priorities move down to make room, and are kept consecutive.
+   * What you see is what you get: the current order of all open tickets is locked in as
+   * manual priorities, then the ticket moves exactly to the requested place. New tickets
+   * (no priority yet) come after the ranked ones until they are ranked.
    */
   setRank(id, rank, author = '') {
     const t = this.getTicket(id);
     if (!t) return null;
-    const open = this.db
-      .prepare(`SELECT id FROM tickets WHERE status != 'closed' AND deleted_at IS NULL AND rank IS NOT NULL AND id != ? ORDER BY rank, created_at`)
-      .all(Number(id))
-      .map((r) => r.id);
     const r = rank == null || rank === '' ? null : Math.max(1, Math.floor(Number(rank)));
-    if (r != null && t.status !== 'closed') open.splice(Math.min(r - 1, open.length), 0, Number(id));
+    const others = this.openTickets()
+      .filter((x) => x.id !== Number(id) && (r != null || x.rank != null)) // clearing one keeps the others' manual order
+      .map((x) => x.id);
+    if (r != null && t.status !== 'closed') others.splice(Math.min(r - 1, others.length), 0, Number(id));
     this.db.exec('BEGIN');
     try {
       this.db.prepare('UPDATE tickets SET rank = NULL WHERE id = ?').run(Number(id));
-      open.forEach((tid, i) => this.db.prepare('UPDATE tickets SET rank = ? WHERE id = ?').run(i + 1, tid));
+      others.forEach((tid, i) => this.db.prepare('UPDATE tickets SET rank = ? WHERE id = ?').run(i + 1, tid));
       this.db.exec('COMMIT');
     } catch (e) {
       this.db.exec('ROLLBACK');
       throw e;
     }
-    this.addEvent(id, 'change', author, r == null ? 'עדיפות: אוטומטית' : `עדיפות: ${Math.min(r, open.length)}`);
+    this.addEvent(id, 'change', author, r == null ? 'עדיפות: אוטומטית' : `עדיפות: ${Math.min(r, others.length)}`);
     return this.getTicket(id);
   }
 

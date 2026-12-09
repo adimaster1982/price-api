@@ -53,6 +53,16 @@
   .meter .val { text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); }
   .rank { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; margin-inline-end: 6px; }
   .rank.auto { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  /* priority controls on the card: ▲ [n] ▼ */
+  .rk { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; margin-inline-end: 8px; vertical-align: middle; }
+  .rk button { font: inherit; cursor: pointer; }
+  .rk .mv { border: 1px solid var(--line); background: var(--card); color: var(--muted); width: 32px; height: 22px; padding: 0; border-radius: 6px; font-size: 11px; line-height: 1; }
+  .rk .mv:hover { color: var(--text); border-color: var(--accent); }
+  .rk .mv:disabled { opacity: .35; cursor: default; }
+  .rk .rank { margin: 0; border: 0; min-width: 32px; height: 28px; }
+  .rk .rank.auto { border: 1px dashed var(--muted); }
+  .rk input { width: 44px; height: 28px; text-align: center; padding: 0; }
+  .ticket .row1 { display: flex; align-items: center; gap: 4px; }
   .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 </style>
 </head>
@@ -174,9 +184,14 @@ async function loadList() {
   const rows = await api('/api/tickets' + (tab ? `?status=${tab}` : ''));
   const el = document.getElementById('list');
   if (!rows.length) { el.innerHTML = '<div class="empty">אין קריאות להצגה</div>'; return; }
+  const total = rows.filter((t) => t.order).length;
   el.innerHTML = rows.map((t) => `
     <div class="ticket ${t.priority}" data-id="${t.id}">
-      <div class="top"><b>${t.order ? `<span class="rank ${t.rank ? '' : 'auto'}" title="${t.rank ? 'עדיפות שנקבעה ידנית' : 'עדיפות אוטומטית (לפי דחיפות וותק)'}">${t.order}</span>` : ''}#${t.id} ${esc(t.machine ? t.machine + ' – ' : '')}${esc(t.title)}</b><span>${ST[t.status]}</span></div>
+      <div class="top"><div class="row1">${t.order ? `<span class="rk" data-id="${t.id}" data-order="${t.order}">
+          <button class="mv" data-act="up" aria-label="להעלות בעדיפות" ${t.order <= 1 ? 'disabled' : ''}>▲</button>
+          <button class="rank ${t.rank ? '' : 'auto'}" data-act="edit" title="${t.rank ? 'עדיפות – לחצו לשינוי' : 'עדיין לא דורגה – לחצו לקביעה'}">${t.order}</button>
+          <button class="mv" data-act="down" aria-label="להוריד בעדיפות" ${t.order >= total ? 'disabled' : ''}>▼</button>
+        </span>` : ''}<b>#${t.id} ${esc(t.machine ? t.machine + ' – ' : '')}${esc(t.title)}</b></div><span>${ST[t.status]}</span></div>
       <div class="meta">${t.eq_type ? `<span class="chip" title="${esc(t.eq_desc)}">🏭 ${esc(eqLabel(t))}${t.eq_sku ? ' · ' + esc(t.eq_sku) : t.eq_number ? ' · ⚠️ לא ברשימה' : ''}</span> ` : ''}<span class="chip">${esc(catLabel(t.category))}</span> ${PR[t.priority]} · דיווח: ${esc(t.reporter)} · ${
         t.status === 'closed'
           ? `טיפל: ${esc(t.assignee || t.closed_by || 'לא ידוע')} · זמן תיקון: ${dur((Date.parse(t.closed_at) - Date.parse(t.created_at)) / 36e5)} · נסגרה ${fmt(t.closed_at)}`
@@ -184,6 +199,26 @@ async function loadList() {
       }</div>
     </div>`).join('');
   el.querySelectorAll('.ticket').forEach((d) => d.onclick = () => openTicket(d.dataset.id));
+  // Priority without opening the ticket: ▲ / ▼, or tap the number and type one (empty = automatic).
+  el.querySelectorAll('.rk').forEach((rk) => rk.onclick = async (e) => {
+    e.stopPropagation();
+    const btn = e.target.closest('[data-act]');
+    if (!btn || btn.disabled) return;
+    const id = rk.dataset.id, order = Number(rk.dataset.order);
+    const setRank = async (rank) => { await api('/api/tickets/' + id, { method: 'PATCH', body: JSON.stringify({ rank }) }); await loadList(); };
+    if (btn.dataset.act === 'up') return setRank(order - 1);
+    if (btn.dataset.act === 'down') return setRank(order + 1);
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'number', min: 1, value: order, inputMode: 'numeric' });
+    input.setAttribute('aria-label', 'עדיפות');
+    btn.replaceWith(input);
+    input.focus(); input.select();
+    let done = false;
+    const commit = () => { if (done) return; done = true; const v = input.value.trim(); v === String(order) ? loadList() : setRank(v === '' || v === '0' ? '' : Number(v)); };
+    input.onkeydown = (k) => { if (k.key === 'Enter') commit(); if (k.key === 'Escape') { done = true; loadList(); } };
+    input.onblur = commit;
+    input.onclick = (k) => k.stopPropagation();
+  });
 }
 
 async function openTicket(id) {

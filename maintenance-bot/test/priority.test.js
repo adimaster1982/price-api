@@ -12,10 +12,14 @@ test('handling priority: manual first (1 = first), then urgent, then oldest; ins
   assert.deepEqual(store.openTickets().map((t) => [t.title, t.order]), [['b', 1], ['a', 2], ['c', 3]], 'automatic: urgent first');
   store.setRank(c.id, 1, 'x');
   assert.deepEqual(store.openTickets().map((t) => t.title), ['c', 'b', 'a']);
-  store.setRank(a.id, 1, 'x');
-  assert.deepEqual(store.openTickets().map((t) => [t.title, t.rank]), [['a', 1], ['c', 2], ['b', null]], 'c moved to 2');
+  assert.deepEqual(store.openTickets().map((t) => [t.title, t.rank]), [['c', 1], ['b', 2], ['a', 3]], 'the whole order is locked in');
+  store.setRank(a.id, 2, 'x');
+  assert.deepEqual(store.openTickets().map((t) => [t.title, t.rank]), [['c', 1], ['a', 2], ['b', 3]], 'moved exactly to 2 (▲ from 3)');
+  const d = store.createTicket({ title: 'd', machine: 'מכונה 444', priority: 'urgent' });
+  assert.deepEqual(store.openTickets().map((t) => t.title), ['c', 'a', 'b', 'd'], 'a new ticket waits at the bottom until ranked');
   store.setRank(a.id, null, 'x');
-  assert.deepEqual(store.openTickets().map((t) => [t.title, t.rank]), [['c', 1], ['b', null], ['a', null]], 'back to automatic, ranks compacted');
+  assert.deepEqual(store.openTickets().map((t) => [t.title, t.rank]), [['c', 1], ['b', 2], ['d', null], ['a', null]], 'back to automatic');
+  store.updateTicket(d.id, { status: 'closed' }, 'x');
   store.updateTicket(c.id, { status: 'closed' }, 'x');
 });
 
@@ -36,7 +40,7 @@ test('"עדיפות": compact list privately; "עדיפות #12 1 #15 2" sets pr
 
   const [after, ok] = await agent.handleMessage(m('b', 'עדיפות #3 1 #1 2'));
   assert.equal(ok.emoji, '✅');
-  assert.deepEqual(store.openTickets().map((t) => t.id), [3, 1, 2]);
+  assert.deepEqual(store.openTickets().map((t) => t.id), [3, 1, 2], '3 first, 1 second, the rest after');
   assert.match(after.text, /^📋[\s\S]*\n1\. #3 /);
   assert.match(store.events(3).at(-1).text, /עדיפות: 1/);
   assert.equal(store.events(3).at(-1).author, 'ארתור');
