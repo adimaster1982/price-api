@@ -181,3 +181,16 @@ test('setup requests ("סטאפ", "סט\"פ") open a setup ticket; "רובט" is
   }
   assert.equal(categorize('444 נזילות יטופל לאחר הורדת תבנית'), 'mold', 'a leak is still a mold fault');
 });
+
+test('a different kind of fault on the same machine opens its own ticket', async () => {
+  const { categorize } = await import('../src/categories.js');
+  const a = '460 נזלת שמן';
+  assert.equal((await c(a)).action, 'new_ticket', '"נזלת" is a leak');
+  const open = [{ id: 5, machine: 'מכונה 460', title: a, status: 'open', priority: 'normal', assignee: '', eq_type: 'injection', eq_number: '460', category: categorize(a), created_at: new Date().toISOString() }];
+  const ask = (text, extra = {}) => classify({ text, sender: 'y', replyToTicket: null, openTickets: open, recent: [], ...extra });
+  assert.equal((await ask('460 באחד השקעים יש פלאש\nתבדקו בבקשה')).action, 'new_ticket', 'flash ≠ oil leak');
+  assert.equal((await ask('460 החלפתי אטם, עדיין נוזל שמן')).action, 'update', 'same kind -> update');
+  assert.equal((await ask('460 ממתין לחלק')).action, 'status_change', 'status words stay updates');
+  assert.equal((await ask('460 תוקן')).action, 'close');
+  assert.equal((await ask('יש גם פלאש', { replyToTicket: 5 })).action, 'update', 'a Reply stays on its ticket');
+});
