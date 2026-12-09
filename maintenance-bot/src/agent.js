@@ -63,6 +63,7 @@ export const HELP_TEXT = `🤖 בוט האחזקה
 • לפתיחת קריאה – פשוט כתבו את התקלה (למשל: "מכונה 7 דולפת שמן, עצרה ייצור").
 • תמונה – רצוי עם כיתוב: מספר מכונה ומה הבעיה.\n• לעדכון – ענו (Reply) להודעה המקורית של התקלה, או כתבו #מספר.
 • לסגירה – ענו "תוקן" / "סגור".
+• עדיפות – רשימה מצומצמת לקביעת עדיפות (בפרטי) · עדיפות #12 1 – קביעה
 • פקודות: קריאות (רשימת הפתוחות – נשלחת אליכם בפרטי) · דוח (דוח הבוקר לקבוצה) · קריאה 12 · סגור 12 · הנחיות · עזרה
 • אפשר גם לשלוח לבוט בפרטי: קריאות · קריאה 12
 • אפשר גם לשאול: "מה פתוח על מכונה 12?"`;
@@ -82,9 +83,59 @@ const STATUS_EMOJI = { open: '📝', in_progress: '🔧', waiting_parts: '⏳', 
  * Read-only commands that also work in a private chat with the bot.
  * Returns the reply text, or null when the text is not such a command.
  */
-export function privateCommand(store, text) {
+const STATUS_SHORT = { open: 'פתוחה', in_progress: 'בטיפול', waiting_parts: 'ממתינה', closed: 'סגורה' };
+const ageShort = (iso) => {
+  const h = (Date.now() - Date.parse(iso)) / 3_600_000;
+  return h < 1 ? `${Math.max(1, Math.round(h * 60))}ד'` : h < 48 ? `${Math.round(h)}ש'` : `${Math.round(h / 24)}י'`;
+};
+
+/** The most compact list of open tickets, numbered by handling priority. */
+export function formatPriorityList(tickets) {
+  if (!tickets.length) return '✅ אין קריאות פתוחות.';
+  const line = (t) => {
+    const no = t.machine?.match(/\d{2,3}/)?.[0] || t.eq_number || '';
+    // Title without the machine number and the "רובוט –" prefix, cut short.
+    let title = t.title.replace(/^רובוט – /, '').replace(new RegExp(`(מכונה\\s*)?\\b${no}\\b`), '').replace(/\s+/g, ' ').trim();
+    if (title.length > 28) title = title.slice(0, 27) + '…';
+    const urgent = t.priority === 'urgent' ? '🔴' : '';
+    const who = t.assignee ? ` ${t.assignee}` : '';
+    return `${t.order}. #${t.id} ${urgent}${no ? `${no} ` : ''}${title} · ${STATUS_SHORT[t.status]}${who} ${ageShort(t.created_at)}`;
+  };
+  return (
+    `📋 עדיפויות (${tickets.length})\n` +
+    tickets.map(line).join('\n') +
+    `\n\nלקביעה: עדיפות #${tickets[0].id} 1 · כמה: עדיפות #12 1 #15 2 · 0 = אוטומטי`
+  );
+}
+
+/**
+ * "עדיפות" – the compact list; "עדיפות #12 1 #15 2" – set priorities, then the list.
+ * Returns { text, changed } or null when the text is not this command.
+ */
+export function priorityCommand(store, cmd, author = '') {
+  const m = cmd.match(/^(?:עדיפות|עדיפויות|priority)(?:\s+([\s\S]*))?$/i);
+  if (!m) return null;
+  const nums = (m[1] || '').match(/\d+/g) || [];
+  const notes = [];
+  if (nums.length % 2) {
+    notes.push('⚠️ כתבו בזוגות: מספר קריאה ואז עדיפות, למשל: עדיפות #12 1');
+  } else {
+    for (let i = 0; i < nums.length; i += 2) {
+      const [id, rank] = [Number(nums[i]), Number(nums[i + 1])];
+      const t = store.getTicket(id);
+      if (!t || t.deleted_at || t.status === 'closed') notes.push(`⚠️ אין קריאה פתוחה #${id}`);
+      else store.setRank(id, rank === 0 ? null : rank, author || 'וואטסאפ');
+    }
+  }
+  const text = (notes.length ? notes.join('\n') + '\n\n' : '') + formatPriorityList(store.openTickets());
+  return { text, changed: nums.length > 0 && !(nums.length % 2) };
+}
+
+export function privateCommand(store, text, author = '') {
   let cmd = String(text || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
   cmd = cmd.replace(/^!+|!+$/g, '').trim();
+  const pr = priorityCommand(store, cmd, author);
+  if (pr) return pr.text;
   if (/^(קריאות|פתוחות|open)$/i.test(cmd)) return formatOpenList(store.openTickets(), { withHelp: true });
   const show = cmd.match(/^(?:קריאה|ticket)\s*#?(\d+)$/i);
   if (show) {
@@ -213,7 +264,13 @@ export function createAgent({ store, classify, logger = console, recentSize = 8,
     //    one-word commands also work without it ("קריאות"). "פתוחות" is kept as an alias.
     let cmd = text.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
     if (!cmd.startsWith('!') && cmd.endsWith('!')) cmd = '!' + cmd.replace(/!+$/, '').trim();
-    if (/^(קריאות|פתוחות|עזרה|הנחיות|דוח)$/.test(cmd)) cmd = '!' + cmd;
+    if (/^(קריאות|פתוחות|עזרה|הנחיות|דוח|עדיפות|עדיפויות)$/.test(cmd)) cmd = '!' + cmd;
+    if (/^(עדיפות|עדיפויות)\s+[#\d]/.test(cmd)) cmd = '!' + cmd; // "עדיפות #12 1" also without "!"
+    const pr = cmd.startsWith('!') ? priorityCommand(store, cmd.slice(1), msg.sender) : null;
+    if (pr) {
+      // The list goes privately to whoever asked; the group only sees a mark.
+      return [{ type: 'private', text: pr.text }, { type: 'react', emoji: pr.changed ? '✅' : '📩', msgId: msg.id }];
+    }
     if (/^!(דוח|report)(?=\s|$)/i.test(cmd)) return [{ type: 'report' }]; // the morning report, to the group, now
     if (/^!(קריאות|פתוחות|open)(?=\s|$)/i.test(cmd)) {
       const list = formatOpenList(store.openTickets(), { withHelp: true });

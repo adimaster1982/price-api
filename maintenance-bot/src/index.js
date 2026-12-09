@@ -46,7 +46,7 @@ const wa = startWhatsApp({
   logger,
   // Private chat: read-only commands, answered only to members of the maintenance group.
   onPrivate: async ({ jid, altJid, text, sender }) => {
-    const reply = privateCommand(store, text);
+    const reply = privateCommand(store, text, sender);
     if (!reply) return;
     if (!(await wa.isGroupMember(getGroupId(), [jid, altJid]))) {
       logger.warn(`[wa] private command from non-member ${sender || jid} ignored`);
