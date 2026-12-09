@@ -66,19 +66,27 @@ export function createWeb({ store, config, wa, getGroupId, setGroupId, logger = 
     res.json({ ok: true });
   });
 
-  app.get('/api/tickets', (req, res) => res.json(store.listTickets({ status: req.query.status })));
+  // Every open ticket carries its handling priority ("order", 1 = first) in every tab.
+  const withOrder = (rows) => {
+    const orderOf = new Map(store.openTickets().map((t) => [t.id, t.order]));
+    return rows.map((t) => ({ ...t, order: orderOf.get(t.id) ?? null }));
+  };
+  app.get('/api/tickets', (req, res) => res.json(withOrder(store.listTickets({ status: req.query.status }))));
 
   app.get('/api/tickets/:id', (req, res) => {
     const t = store.getTicket(req.params.id);
     if (!t) return res.status(404).json({ error: 'not found' });
-    res.json({ ...t, events: store.events(t.id) });
+    res.json({ ...withOrder([t])[0], events: store.events(t.id) });
   });
 
   app.patch('/api/tickets/:id', async (req, res) => {
     const before = store.getTicket(req.params.id);
     if (!before) return res.status(404).json({ error: 'not found' });
-    const { title, machine, priority, status, assignee, category, announce, eq_type, eq_number } = req.body || {};
+    const { title, machine, priority, status, assignee, category, announce, eq_type, eq_number, rank } = req.body || {};
     let t = store.updateTicket(before.id, { title, machine, priority, status, assignee, category }, req.who);
+    if (rank !== undefined && (rank === null || rank === '' ? before.rank != null : Number(rank) !== before.rank)) {
+      t = store.setRank(before.id, rank === '' ? null : rank, req.who);
+    }
     if (eq_type !== undefined && (eq_type !== before.eq_type || String(eq_number ?? '') !== before.eq_number)) {
       store.setTicketEquipment(before.id, eq_type, eq_number);
       store.addEvent(before.id, 'change', req.who, `ציוד: ${equipmentLabel({ eq_type, eq_number }) || '—'}`);

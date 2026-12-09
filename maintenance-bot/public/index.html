@@ -51,6 +51,8 @@
   .meter .bar { height: 10px; background: var(--track); border-radius: 4px; overflow: hidden; }
   .meter .bar i { display: block; height: 100%; background: var(--series); border-radius: 4px; min-width: 2px; }
   .meter .val { text-align: end; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .rank { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; margin-inline-end: 6px; }
+  .rank.auto { background: transparent; color: var(--muted); border: 1px solid var(--line); }
   .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 </style>
 </head>
@@ -174,7 +176,7 @@ async function loadList() {
   if (!rows.length) { el.innerHTML = '<div class="empty">אין קריאות להצגה</div>'; return; }
   el.innerHTML = rows.map((t) => `
     <div class="ticket ${t.priority}" data-id="${t.id}">
-      <div class="top"><b>#${t.id} ${esc(t.machine ? t.machine + ' – ' : '')}${esc(t.title)}</b><span>${ST[t.status]}</span></div>
+      <div class="top"><b>${t.order ? `<span class="rank ${t.rank ? '' : 'auto'}" title="${t.rank ? 'עדיפות שנקבעה ידנית' : 'עדיפות אוטומטית (לפי דחיפות וותק)'}">${t.order}</span>` : ''}#${t.id} ${esc(t.machine ? t.machine + ' – ' : '')}${esc(t.title)}</b><span>${ST[t.status]}</span></div>
       <div class="meta">${t.eq_type ? `<span class="chip" title="${esc(t.eq_desc)}">🏭 ${esc(eqLabel(t))}${t.eq_sku ? ' · ' + esc(t.eq_sku) : t.eq_number ? ' · ⚠️ לא ברשימה' : ''}</span> ` : ''}<span class="chip">${esc(catLabel(t.category))}</span> ${PR[t.priority]} · דיווח: ${esc(t.reporter)} · ${
         t.status === 'closed'
           ? `טיפל: ${esc(t.assignee || t.closed_by || 'לא ידוע')} · זמן תיקון: ${dur((Date.parse(t.closed_at) - Date.parse(t.created_at)) / 36e5)} · נסגרה ${fmt(t.closed_at)}`
@@ -193,6 +195,7 @@ async function openTicket(id) {
       <label>ציוד <input id="f_machine" value="${esc(t.machine)}" size="10"></label>
       <label>אחראי <input id="f_assignee" value="${esc(t.assignee)}" size="10"></label>
       <label>דחיפות <select id="f_priority">${Object.entries(PR).map(([k, v]) => `<option value="${k}" ${k === t.priority ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      ${t.status !== 'closed' ? `<label title="1 = לטפל ראשונה. ריק = אוטומטי לפי דחיפות וותק">עדיפות <input id="f_rank" type="number" min="1" inputmode="numeric" size="3" style="width:5em" value="${t.rank ?? ''}" placeholder="${t.order ?? ''}"></label>` : ''}
       <label>סוג תקלה <select id="f_category">${CATS.map((c) => `<option value="${c.key}" ${c.key === t.category ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
     </div>
     <div class="row">
@@ -223,7 +226,8 @@ async function openTicket(id) {
   const restore = dlg.querySelector('#restore');
   if (restore) restore.onclick = async () => { await api(`/api/tickets/${t.id}/restore`, { method: 'POST' }); dlg.close(); refresh(); };
   dlg.querySelector('#save').onclick = async () => {
-    await patch({ machine: f_machine.value, assignee: f_assignee.value, priority: f_priority.value, category: f_category.value, eq_type: f_eqtype.value, eq_number: f_eqnum.value.trim() });
+    const rankEl = dlg.querySelector('#f_rank');
+    await patch({ machine: f_machine.value, assignee: f_assignee.value, priority: f_priority.value, category: f_category.value, eq_type: f_eqtype.value, eq_number: f_eqnum.value.trim(), ...(rankEl ? { rank: rankEl.value.trim() } : {}) });
     const note = dlg.querySelector('#note').value.trim();
     if (note) await api(`/api/tickets/${t.id}/notes`, { method: 'POST', body: JSON.stringify({ text: note }) });
     dlg.close(); refresh();

@@ -79,6 +79,8 @@ export function openDb(file) {
   if (!cols.includes('category')) db.exec(`ALTER TABLE tickets ADD COLUMN category TEXT NOT NULL DEFAULT ''`);
   if (!cols.includes('closed_by')) db.exec(`ALTER TABLE tickets ADD COLUMN closed_by TEXT NOT NULL DEFAULT ''`);
   if (!cols.includes('deleted_at')) db.exec(`ALTER TABLE tickets ADD COLUMN deleted_at TEXT`);
+  // Manual handling priority: 1 = first. NULL = automatic (after the manual ones, by urgency and age).
+  if (!cols.includes('rank')) db.exec(`ALTER TABLE tickets ADD COLUMN rank INTEGER`);
   for (const c of ['eq_type', 'eq_number', 'eq_sku', 'eq_desc', 'source_msg_id']) {
     if (!cols.includes(c)) db.exec(`ALTER TABLE tickets ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
   }
@@ -133,9 +135,10 @@ export class Store {
       return this.db
         .prepare(
           `SELECT * FROM tickets WHERE status != 'closed' AND deleted_at IS NULL
-           ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, created_at`
+           ORDER BY rank IS NULL, rank, CASE priority WHEN 'urgent' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, created_at`
         )
-        .all();
+        .all()
+        .map((t, i) => ({ ...t, order: i + 1 })); // the handling priority shown everywhere (1 = first)
     }
     if (status === 'deleted') {
       return this.db.prepare('SELECT * FROM tickets WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 500').all();
@@ -283,6 +286,32 @@ export class Store {
     if (!this.getTicket(id)) return null;
     this.db.prepare('UPDATE tickets SET deleted_at = NULL WHERE id = ?').run(Number(id));
     this.addEvent(id, 'restored', author, 'שוחזרה');
+    return this.getTicket(id);
+  }
+
+  /**
+   * Set the handling priority of an open ticket (1 = first), or null for automatic.
+   * Other manual priorities move down to make room, and are kept consecutive.
+   */
+  setRank(id, rank, author = '') {
+    const t = this.getTicket(id);
+    if (!t) return null;
+    const open = this.db
+      .prepare(`SELECT id FROM tickets WHERE status != 'closed' AND deleted_at IS NULL AND rank IS NOT NULL AND id != ? ORDER BY rank, created_at`)
+      .all(Number(id))
+      .map((r) => r.id);
+    const r = rank == null || rank === '' ? null : Math.max(1, Math.floor(Number(rank)));
+    if (r != null && t.status !== 'closed') open.splice(Math.min(r - 1, open.length), 0, Number(id));
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('UPDATE tickets SET rank = NULL WHERE id = ?').run(Number(id));
+      open.forEach((tid, i) => this.db.prepare('UPDATE tickets SET rank = ? WHERE id = ?').run(i + 1, tid));
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+    this.addEvent(id, 'change', author, r == null ? 'עדיפות: אוטומטית' : `עדיפות: ${Math.min(r, open.length)}`);
     return this.getTicket(id);
   }
 

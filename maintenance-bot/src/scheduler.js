@@ -17,6 +17,32 @@ export function buildDailySummary(store) {
   return lines.join('\n');
 }
 
+/** The private priority report (e.g. to the maintenance manager). */
+export function buildPriorityReport(store, time = '') {
+  const open = store.openTickets();
+  if (!open.length) return null; // nothing to report – no message
+  const lines = [`📋 קריאות פתוחות לפי עדיפות (${open.length})${time ? ` · ${time}` : ''}`, ''];
+  for (const t of open) lines.push(`${t.order}. ${ticketShort(t)}`);
+  lines.push('', 'לשינוי עדיפות: לוח הבקרה ← קריאה ← עדיפות');
+  return lines.join('\n');
+}
+
+/**
+ * Which report slot is due now? Slots every `everyHours` from `startMin` up to `endMin`
+ * (e.g. 08:00, 10:00 … 16:00 for 08:00–17:00 every 2h), work days only.
+ * Returns the slot key ("2026-12-09 10:00") or null.
+ */
+export function prioritySlotDue({ parts, startMin, endMin, everyHours, lastSlot }) {
+  if (startMin == null || endMin == null || !isWorkDay(parts.weekday)) return null;
+  if (parts.minutes < startMin || parts.minutes >= endMin) return null;
+  const step = everyHours * 60;
+  const slotMin = startMin + Math.floor((parts.minutes - startMin) / step) * step;
+  if (parts.minutes - slotMin >= 60) return null; // more than an hour late (phone asleep) – skip to the next slot
+  const hhmm = `${String(Math.floor(slotMin / 60)).padStart(2, '0')}:${String(slotMin % 60).padStart(2, '0')}`;
+  const key = `${parts.day} ${hhmm}`;
+  return key === lastSlot ? null : key;
+}
+
 export function findEscalations(store, { urgentHours, normalHours, now = Date.now() }) {
   return store.openTickets().filter((t) => {
     if (t.escalated_at || t.priority === 'low') return false;
@@ -66,6 +92,9 @@ export function reportDue({ parts, reportMinutes, lastSentDay, latestMinutes = 2
 
 export function startScheduler({ store, config, wa, getGroupId, logger = console, intervalMs = 30_000 }) {
   const reportMinutes = parseTime(config.morningReport);
+  if (config.priorityReportPhones?.length) {
+    logger.info(`[schedule] priority report: Sun–Thu every ${config.priorityReportEveryHours}h ${config.priorityReportStart}–${config.priorityReportEnd} to ${config.priorityReportPhones.join(', ')}`);
+  }
   logger.info(
     reportMinutes == null
       ? '[schedule] morning report: off'
@@ -94,6 +123,25 @@ export function startScheduler({ store, config, wa, getGroupId, logger = console
         } catch (e) {
           logger.error('[schedule] morning report failed, will retry:', e.message);
         }
+      }
+    }
+
+    // Priority report to the maintenance manager(s), privately.
+    const slot = prioritySlotDue({
+      parts,
+      startMin: parseTime(config.priorityReportStart),
+      endMin: parseTime(config.priorityReportEnd),
+      everyHours: config.priorityReportEveryHours,
+      lastSlot: store.getSetting('priority_report_slot'),
+    });
+    if (slot && config.priorityReportPhones.length && wa.state.connected) {
+      const text = buildPriorityReport(store, slot.slice(11));
+      try {
+        if (text) for (const phone of config.priorityReportPhones) await wa.sendText(`${phone}@s.whatsapp.net`, text);
+        store.setSetting('priority_report_slot', slot);
+        if (text) logger.info(`[schedule] priority report sent (${slot})`);
+      } catch (e) {
+        logger.error('[schedule] priority report failed, will retry:', e.message);
       }
     }
 

@@ -52,4 +52,9 @@ export const config = {
   // Morning report of open tickets to the group, Sun–Thu at this time ("HH:MM"), or "off".
   // Nothing scheduled is sent on Friday/Saturday.
   morningReport: env.MORNING_REPORT || '08:00',
+  // Private report of open tickets by handling priority, every N hours in working hours (Sun–Thu).
+  priorityReportPhones: (env.PRIORITY_REPORT_PHONES || '').split(',').map((s) => s.replace(/\D/g, '')).filter(Boolean),
+  priorityReportEveryHours: num(env.PRIORITY_REPORT_EVERY_HOURS, 2),
+  priorityReportStart: env.PRIORITY_REPORT_START || '08:00',
+  priorityReportEnd: env.PRIORITY_REPORT_END || '17:00',
 };

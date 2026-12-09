@@ -36,7 +36,8 @@ export function howToAnswer(tickets) {
 
 export function formatOpenList(tickets, { withHelp = false } = {}) {
   if (!tickets.length) return '✅ אין קריאות פתוחות.';
-  return `📋 קריאות פתוחות (${tickets.length}):\n` + tickets.map(ticketShort).join('\n') + (withHelp ? `\n\n${howToAnswer(tickets)}` : '');
+  // Numbered by handling priority (1 = first).
+  return `📋 קריאות פתוחות (${tickets.length}):\n` + tickets.map((t, i) => `${t.order ?? i + 1}. ${ticketShort(t)}`).join('\n') + (withHelp ? `\n\n${howToAnswer(tickets)}` : '');
 }
 
 export const WELCOME_TEXT = `👋 שלום לכולם, אני בוט האחזקה (פיילוט).
