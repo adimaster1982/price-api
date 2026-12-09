@@ -16,10 +16,10 @@ export function formatDuration(ms) {
   return `${m} דקות`;
 }
 
+// WhatsApp lines carry no times (how long a ticket is open) – that is shown only in the dashboard analysis.
 export function ticketShort(t) {
   const who = t.assignee ? ` · ${t.assignee}` : '';
-  const age = formatDuration(Date.now() - Date.parse(t.created_at));
-  return `${PRIORITY_ICON[t.priority] || ''} #${t.id} ${t.machine ? t.machine + ' – ' : ''}${t.title} (${STATUS_HE[t.status]}${who}, ${age})`;
+  return `${PRIORITY_ICON[t.priority] || ''} #${t.id} ${t.machine ? t.machine + ' – ' : ''}${t.title} (${STATUS_HE[t.status]}${who})`;
 }
 
 // Short "how to answer" footer, with examples taken from the first open ticket.
@@ -37,7 +37,7 @@ export function howToAnswer(tickets) {
 export function formatOpenList(tickets, { withHelp = false } = {}) {
   if (!tickets.length) return '✅ אין קריאות פתוחות.';
   // Numbered by handling priority (1 = first).
-  return `📋 קריאות פתוחות (${tickets.length}):\n` + tickets.map((t, i) => `${t.order ?? i + 1}. ${ticketShort(t)}`).join('\n') + (withHelp ? `\n\n${howToAnswer(tickets)}` : '');
+  return `📋 קריאות פתוחות (${tickets.length}):\n` + tickets.map(compactLine).join('\n') + (withHelp ? `\n\n${howToAnswer(tickets)}` : '');
 }
 
 export const WELCOME_TEXT = `👋 שלום לכולם, אני בוט האחזקה (פיילוט).
@@ -84,26 +84,26 @@ const STATUS_EMOJI = { open: '📝', in_progress: '🔧', waiting_parts: '⏳', 
  * Returns the reply text, or null when the text is not such a command.
  */
 const STATUS_SHORT = { open: 'פתוחה', in_progress: 'בטיפול', waiting_parts: 'ממתינה', closed: 'סגורה' };
-const ageShort = (iso) => {
-  const h = (Date.now() - Date.parse(iso)) / 3_600_000;
-  return h < 1 ? `${Math.max(1, Math.round(h * 60))}ד'` : h < 48 ? `${Math.round(h)}ש'` : `${Math.round(h / 24)}י'`;
-};
 
-/** The most compact list of open tickets, numbered by handling priority. */
-export function formatPriorityList(tickets) {
-  if (!tickets.length) return '✅ אין קריאות פתוחות.';
-  const line = (t) => {
+/** One compact line: "1. #34 225 רנרים במוצרים · בטיפול דני" (no times – those are in the dashboard). */
+export function compactLine(t, i = 0) {
     const no = t.machine?.match(/\d{2,3}/)?.[0] || t.eq_number || '';
+    const where = no || t.machine || ''; // "אולם B" has no number – keep the name
     // Title without the machine number and the "רובוט –" prefix, cut short.
     let title = t.title.replace(/^רובוט – /, '').replace(new RegExp(`(מכונה\\s*)?\\b${no}\\b`), '').replace(/\s+/g, ' ').trim();
     if (title.length > 28) title = title.slice(0, 27) + '…';
     const urgent = t.priority === 'urgent' ? '🔴' : '';
     const who = t.assignee ? ` ${t.assignee}` : '';
-    return `${t.order}. #${t.id} ${urgent}${no ? `${no} ` : ''}${title} · ${STATUS_SHORT[t.status]}${who} ${ageShort(t.created_at)}`;
-  };
+    return `${t.order ?? i + 1}. #${t.id} ${urgent}${where ? `${where} ` : ''}${title} · ${STATUS_SHORT[t.status]}${who}`;
+  }
+
+/** The most compact list of open tickets, numbered by handling priority. */
+export function formatPriorityList(tickets) {
+  if (!tickets.length) return '✅ אין קריאות פתוחות.';
+
   return (
     `📋 עדיפויות (${tickets.length})\n` +
-    tickets.map(line).join('\n') +
+    tickets.map(compactLine).join('\n') +
     `\n\nלקביעה: עדיפות #${tickets[0].id} 1 · כמה: עדיפות #12 1 #15 2 · 0 = אוטומטי`
   );
 }
