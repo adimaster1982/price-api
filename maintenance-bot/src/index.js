@@ -5,7 +5,7 @@ import { config } from './config.js';
 import { openDb } from './db.js';
 import { createClassifier } from './classifier.js';
 import { createRulesClassifier } from './rules-classifier.js';
-import { createAgent, WELCOME_TEXT, privateCommand } from './agent.js';
+import { createAgent, WELCOME_TEXT, privateCommand, createPriorityBroadcast } from './agent.js';
 import { startWhatsApp } from './whatsapp.js';
 import { startScheduler, buildDailySummary } from './scheduler.js';
 import { startWatchdog } from './watchdog.js';
@@ -82,6 +82,17 @@ const wa = startWhatsApp({
 });
 
 startScheduler({ store, config, wa, getGroupId, logger });
+if (config.priorityBroadcastDelaySec != null) {
+  store.onRankChange = createPriorityBroadcast({
+    store,
+    logger,
+    delayMs: config.priorityBroadcastDelaySec * 1000,
+    send: async (text) => {
+      const groupId = getGroupId();
+      if (groupId && wa.state.connected) await wa.sendText(groupId, text);
+    },
+  });
+}
 startWatchdog({ wa, config, logger });
 
 createWeb({ store, config, wa, getGroupId, setGroupId, logger }).listen(config.port, () => {

@@ -52,4 +52,6 @@ export const config = {
   // Morning report of open tickets to the group, Sun–Thu at this time ("HH:MM"), or "off".
   // Nothing scheduled is sent on Friday/Saturday.
   morningReport: env.MORNING_REPORT || '08:00',
+  // After priorities change: post the new list to the group once changes stop for this long ("off" = never).
+  priorityBroadcastDelaySec: env.PRIORITY_BROADCAST_DELAY_SEC === 'off' ? null : num(env.PRIORITY_BROADCAST_DELAY_SEC, 120),
 };

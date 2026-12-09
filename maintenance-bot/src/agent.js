@@ -109,6 +109,30 @@ export function formatPriorityList(tickets) {
 }
 
 /**
+ * Post the priority list to the group after priorities change – once the changes stop for
+ * `delayMs` (several ▲▼ clicks or "עדיפות #12 1 #15 2" give one message, not many).
+ */
+export function createPriorityBroadcast({ store, send, delayMs = 120_000, logger = console }) {
+  let timer = null;
+  const authors = new Set();
+  return function onRankChange(author) {
+    const who = String(author || '').replace(/^לוח בקרה \((.+)\)$/, '$1');
+    if (who) authors.add(who);
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const by = [...authors].join(', ');
+      authors.clear();
+      const list = formatPriorityList(store.openTickets());
+      try {
+        await send(`🔄 העדיפויות עודכנו${by ? ` (${by})` : ''}\n${list}`);
+      } catch (e) {
+        logger.error('[agent] priority broadcast failed', e.message);
+      }
+    }, delayMs);
+  };
+}
+
+/**
  * "עדיפות" – the compact list; "עדיפות #12 1 #15 2" – set priorities, then the list.
  * Returns { text, changed } or null when the text is not this command.
  */

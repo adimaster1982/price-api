@@ -52,3 +52,18 @@ test('"עדיפות": compact list privately; "עדיפות #12 1 #15 2" sets pr
   assert.match(privateCommand(store, 'עדיפות!', 'x'), /עדיפויות/, 'works in a private chat too');
   assert.equal(priorityCommand(store, 'קריאות', 'x'), null);
 });
+
+test('priority changes are posted to the group once, after the changes stop', async () => {
+  const { createPriorityBroadcast } = await import('../src/agent.js');
+  const store = openDb(':memory:');
+  const a = store.createTicket({ title: 'a', machine: 'מכונה 111' });
+  const b = store.createTicket({ title: 'b', machine: 'מכונה 222' });
+  const sent = [];
+  store.onRankChange = createPriorityBroadcast({ store, delayMs: 50, send: async (t) => sent.push(t) });
+  store.setRank(b.id, 1, 'לוח בקרה (arthur)');
+  store.setRank(a.id, 1, 'לוח בקרה (arthur)');
+  store.setRank(b.id, 1, 'דני');
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(sent.length, 1, 'one message for three quick changes');
+  assert.match(sent[0], /^🔄 העדיפויות עודכנו \(arthur, דני\)\n📋 עדיפויות \(2\)\n1\. #2 /);
+});

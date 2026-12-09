@@ -313,6 +313,7 @@ export class Store {
       throw e;
     }
     this.addEvent(id, 'change', author, r == null ? 'עדיפות: אוטומטית' : `עדיפות: ${Math.min(r, others.length)}`);
+    this.onRankChange?.(author); // e.g. post the new priority list to the group
     return this.getTicket(id);
   }
 
