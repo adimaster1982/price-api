@@ -23,10 +23,15 @@ export function isFacilityListCommand(text) {
  * msg: { id, text, sender, jid, quotedId, media: {kind, path} | null }
  * returns actions: { type: 'reply', text, linkTicket? } | { type: 'react', emoji }
  */
-// A text sent within `followupMinutes` of the reporter's last message adds details to that fault;
-// a photo without text within `photoMinutes` is attached to it.
-export function createFacilityAgent({ facility, followupMinutes = 1, photoMinutes = 5 }) {
+// A photo without text within `photoMinutes` of the reporter's last message is attached to that fault.
+// A text while the reporter has a fault from the last `askMinutes` opens a new fault and asks
+// whether it is the same one ("2" merges it). A clearly different fault is new without asking.
+const SAME_ANSWER = /^(2|אותה|אותה תקלה|המשך|אותו דבר|זה המשך)[\s!.]*$/;
+const NEW_ANSWER = /^(1|חדשה|תקלה חדשה|זו חדשה)[\s!.]*$/;
+
+export function createFacilityAgent({ facility, photoMinutes = 1, askMinutes = 10, answerMinutes = 30 }) {
   const pending = new Map(); // jid -> [{ media, msgId }] photos waiting for a description
+  const asked = new Map(); // jid -> { newId, oldId, at } "is it the same fault?" waiting for an answer
 
   function attach(ticketId, msg, media) {
     facility.addEvent(ticketId, 'media', msg.sender, media.kind === 'audio' ? '🎤 הודעה קולית' : '📷 תמונה', media.path);
@@ -44,9 +49,22 @@ export function createFacilityAgent({ facility, followupMinutes = 1, photoMinute
     const text = (msg.text || '').trim();
     if (isFacilityListCommand(text)) return [{ type: 'reply', text: formatFacilityList(facility.open()) }];
 
+    // The answer to "same fault or a new one?"
+    const q = asked.get(msg.jid);
+    if (q && text) {
+      asked.delete(msg.jid);
+      if (Date.now() - q.at < answerMinutes * 60_000) {
+        if (SAME_ANSWER.test(text)) {
+          facility.mergeInto(q.newId, q.oldId, msg.sender);
+          return [{ type: 'reply', text: `✅ צורף ל-${fLabel(q.oldId)} (ו-${fLabel(q.newId)} בוטלה)` }];
+        }
+        if (NEW_ANSWER.test(text)) return [{ type: 'reply', text: `👍 ${fLabel(q.newId)} נשארת תקלה נפרדת` }];
+      }
+    }
+
     const quoted = facility.ticketForMessage(msg.quotedId);
     const quotedTicket = quoted ? facility.get(quoted) : null;
-    const recent = facility.recentBy(msg.jid, followupMinutes);
+    const recent = facility.recentBy(msg.jid, askMinutes);
     const recentForPhoto = facility.recentBy(msg.jid, photoMinutes);
 
     // A photo / voice note without text.
@@ -78,18 +96,11 @@ export function createFacilityAgent({ facility, followupMinutes = 1, photoMinute
       return [{ type: 'react', emoji: '👍' }];
     }
 
-    // A second message right after the first one ("יש נזילה" … "בשירותים בקומה 2"): more details –
-    // unless it is clearly a different fault ("מלגזה בקושי זזה" … "דלת המחסן לא נסגרת").
+    // A different kind of fault ("מלגזה בקושי זזה" … "דלת המחסן לא נסגרת") is clearly new;
+    // otherwise, with a recent fault of this reporter, it is new too – but we ask.
     const msgCat = fCategorize(text);
-    const differentFault = recent && msgCat !== 'other' && recent.category !== 'other' && msgCat !== recent.category;
-    if (recent && !differentFault) {
-      facility.addEvent(recent.id, 'update', msg.sender, text);
-      if (recent.title.length <= 40 && !recent.title.includes(text)) facility.update(recent.id, { title: `${recent.title} – ${text}`.slice(0, 140) }, msg.sender);
-      if (msg.media) attach(recent.id, msg, msg.media);
-      flush(msg.jid, recent.id, msg);
-      facility.linkMessage(msg.id, recent.id);
-      return [{ type: 'react', emoji: '👍' }];
-    }
+    const clearlyDifferent = recent && msgCat !== 'other' && recent.category !== 'other' && msgCat !== recent.category;
+    const askAbout = recent && !clearlyDifferent ? recent : null;
 
     // A new general fault.
     const urgent = /(דחו[ףפ]|מיידי|סכנה|שריפ|עשן|הצפה|קצר|מסוכן|פציע|נפגע|בטיחות)/.test(text);
@@ -97,11 +108,15 @@ export function createFacilityAgent({ facility, followupMinutes = 1, photoMinute
     if (msg.media) attach(t.id, msg, msg.media);
     flush(msg.jid, t.id, msg);
     facility.linkMessage(msg.id, t.id);
+    if (askAbout) asked.set(msg.jid, { newId: t.id, oldId: askAbout.id, at: Date.now() });
+    const short = (x) => (x.length > 40 ? x.slice(0, 39) + '…' : x);
     return [
       {
         type: 'reply',
         linkTicket: t.id,
-        text: `🛠️ נפתחה תקלה ${fLabel(t.id)}\n${t.title}\nתודה! נעדכן כשתטופל.\nלפרטים או תמונה נוספת – ענו (Reply) להודעה זו.`,
+        text:
+          `🛠️ נפתחה תקלה ${fLabel(t.id)}\n${t.title}\nתודה! נעדכן כשתטופל.\nלפרטים או תמונה נוספת – ענו (Reply) להודעה זו.` +
+          (askAbout ? `\n\n❓ זו תקלה חדשה, או המשך של ${fLabel(askAbout.id)} (${short(askAbout.title)})?\nאם זה המשך – ענו *2*. אם חדשה – אין צורך לענות.` : ''),
       },
     ];
   };

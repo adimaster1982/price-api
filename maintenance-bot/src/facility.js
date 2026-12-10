@@ -126,6 +126,30 @@ export class FacilityStore {
     return updated;
   }
 
+  /**
+   * The reporter said the new fault is the same as an earlier one: move its messages, photos and
+   * links into `dstId`, add its text as details, and remove it (restorable).
+   */
+  mergeInto(srcId, dstId, author = '') {
+    const src = this.get(srcId), dst = this.get(dstId);
+    if (!src || !dst || src.id === dst.id) return null;
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare(`UPDATE f_events SET ticket_id = ? WHERE ticket_id = ? AND type NOT IN ('created', 'deleted', 'restored')`).run(dst.id, src.id);
+      this.db.prepare('UPDATE f_msg_links SET ticket_id = ? WHERE ticket_id = ?').run(dst.id, src.id);
+      this.db.prepare('UPDATE f_tickets SET deleted_at = ? WHERE id = ?').run(now(), src.id);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+    this.addEvent(dst.id, 'update', author, src.title);
+    this.addEvent(src.id, 'deleted', author, `אוחדה עם ${fLabel(dst.id)}`);
+    if (dst.title.length <= 60 && !dst.title.includes(src.title)) this.update(dst.id, { title: `${dst.title} – ${src.title}`.slice(0, 140) }, author);
+    if (src.priority === 'urgent' && dst.priority !== 'urgent') this.update(dst.id, { priority: 'urgent' }, author);
+    return this.get(dst.id);
+  }
+
   markNotified(id) {
     this.db.prepare('UPDATE f_tickets SET notified_at = ? WHERE id = ?').run(now(), Number(id));
   }
