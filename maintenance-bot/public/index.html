@@ -9,11 +9,13 @@
     --bg: #f4f5f7; --card: #fff; --text: #1c1f24; --muted: #667085; --line: #e3e6ea;
     --accent: #1f6feb; --urgent: #d92d20; --normal: #dc8a00; --low: #98a2b3; --ok: #12805c;
     --series: #257de0; --track: #eef0f3;
+    --facility: #0f766e; --facility-text: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #121417; --card: #1c1f24; --text: #e8eaed; --muted: #9aa3af; --line: #2c3037;
       --accent: #5b9dff; --urgent: #ff6b5e; --normal: #f2b230; --low: #6b7280; --ok: #3cc58f;
-      --series: #338ced; --track: #262a31; }
+      --series: #338ced; --track: #262a31;
+      --facility: #2dd4bf; --facility-text: #0b1f1c; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); }
@@ -27,6 +29,7 @@
   .tile b { display: block; font-size: 24px; } .tile span { color: var(--muted); font-size: 13px; }
   .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 10px; }
   .tabs button, .btn { text-decoration: none; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 7px 12px; border-radius: 8px; cursor: pointer; font: inherit; white-space: nowrap; }
+  .btn.facility { background: var(--facility); color: var(--facility-text); border-color: var(--facility); font-weight: 600; }
   .tabs button.active, .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .ticket { background: var(--card); border: 1px solid var(--line); border-inline-start: 4px solid var(--low); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; }
   .ticket.urgent { border-inline-start-color: var(--urgent); } .ticket.normal { border-inline-start-color: var(--normal); }
@@ -73,7 +76,7 @@
     <span id="conn" class="pill">…</span>
     <a class="btn" href="/analysis.html">📊 ניתוח MTTR / MTBF</a>
     <a class="btn" href="/equipment.html">🏭 ציוד</a>
-    <a class="btn" href="/facility.html">🏢 תקלות כלליות</a>
+    <a class="btn facility" href="/facility.html">🏢 תקלות כלליות</a>
     <a class="btn" href="/export/tickets.csv" title="כל הקריאות לאקסל">📥 ייצוא</a>
     <a class="btn" href="/export/unrecognized.csv" title="הודעות שהבוט לא זיהה – לשיפור הזיהוי ולרוסית בהמשך">📥 לא זוהו</a>
     <button class="btn primary" id="newBtn">+ קריאה חדשה</button>
