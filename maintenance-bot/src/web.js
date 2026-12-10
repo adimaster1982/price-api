@@ -8,6 +8,7 @@ import { analyze, handlerOf, machineOf } from './analysis.js';
 import { ALL_CATEGORIES, CATEGORY_LABEL } from './categories.js';
 import { TYPES as EQ_TYPES, parseEquipmentRows, equipmentLabel } from './equipment.js';
 import { readXlsxRows } from './xlsx.js';
+import { F_CATEGORIES, F_OTHER, F_CATEGORY_LABEL, F_STATUS_HE, F_PRIORITY_HE, fLabel } from './facility.js';
 import { isWorkCenterSheet, parseWorkCenterRows } from './workcenters.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -181,6 +182,48 @@ export function createWeb({ store, config, wa, getGroupId, setGroupId, logger = 
       logger.error('[web] equipment import failed', e);
       res.status(400).json({ error: e.message });
     }
+  });
+
+  // ---- general (non-machine) faults – a separate tracker ----
+  const F = store.facility;
+  app.get('/api/facility', (req, res) => res.json(F.list({ status: req.query.status })));
+  app.get('/api/facility/meta', (_req, res) =>
+    res.json({ categories: [...F_CATEGORIES, F_OTHER].map(({ key, label }) => ({ key, label })), statuses: F_STATUS_HE, priorities: F_PRIORITY_HE })
+  );
+  app.get('/api/facility/stats', (req, res) => res.json(F.stats(Number(req.query.days) || 30)));
+  app.get('/api/facility/:id', (req, res) => {
+    const t = F.get(req.params.id);
+    if (!t) return res.status(404).json({ error: 'not found' });
+    res.json({ ...t, events: F.events(t.id) });
+  });
+  app.post('/api/facility', (req, res) => {
+    const { title, location, category, priority, assignee } = req.body || {};
+    if (!title) return res.status(400).json({ error: 'title required' });
+    const t = F.create({ title, location, category, priority, reporter: req.who });
+    if (assignee) F.update(t.id, { assignee }, req.who);
+    res.json(F.get(t.id));
+  });
+  app.patch('/api/facility/:id', (req, res) => {
+    if (!F.get(req.params.id)) return res.status(404).json({ error: 'not found' });
+    const { title, location, category, priority, status, assignee } = req.body || {};
+    res.json(F.update(req.params.id, { title, location, category, priority, status, assignee }, req.who));
+  });
+  app.post('/api/facility/:id/notes', (req, res) => {
+    if (!F.get(req.params.id) || !req.body?.text) return res.status(400).json({ error: 'bad request' });
+    F.addEvent(req.params.id, 'note', req.who, String(req.body.text));
+    res.json({ ok: true });
+  });
+  app.delete('/api/facility/:id', (req, res) => res.json(F.remove(req.params.id, req.who)));
+  app.post('/api/facility/:id/restore', (req, res) => res.json(F.restore(req.params.id, req.who)));
+  app.get('/export/facility.csv', (_req, res) => {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const fmt = (iso) => (iso ? iso.slice(0, 16).replace('T', ' ') : '');
+    const head = 'מספר,תקלה,מיקום,סוג,דחיפות,סטטוס,אחראי,דיווח,נפתחה,נסגרה,זמן טיפול (שעות)';
+    const lines = F.list().map((t) =>
+      [fLabel(t.id), t.title, t.location, F_CATEGORY_LABEL[t.category] || 'אחר', F_PRIORITY_HE[t.priority], F_STATUS_HE[t.status], t.assignee, t.reporter, fmt(t.created_at), fmt(t.closed_at),
+        t.closed_at ? ((Date.parse(t.closed_at) - Date.parse(t.created_at)) / 3_600_000).toFixed(2) : ''].map(q).join(',')
+    );
+    res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="general-faults.csv"').send('\uFEFF' + [head, ...lines].join('\r\n'));
   });
 
   app.get('/api/categories', (_req, res) => res.json(ALL_CATEGORIES.map(({ key, label }) => ({ key, label }))));

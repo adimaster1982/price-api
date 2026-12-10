@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { categorize } from './categories.js';
 import { detectEquipment } from './equipment.js';
+import { initFacilityTables, FacilityStore } from './facility.js';
 
 export const STATUSES = ['open', 'in_progress', 'waiting_parts', 'closed'];
 export const PRIORITIES = ['low', 'normal', 'urgent'];
@@ -87,7 +88,9 @@ export function openDb(file) {
   // Tickets from before source_msg_id: the first message linked to the ticket is the one that opened it.
   db.exec(`UPDATE tickets SET source_msg_id = COALESCE((SELECT msg_id FROM msg_links WHERE ticket_id = tickets.id ORDER BY rowid LIMIT 1), '')
            WHERE source_msg_id = ''`);
+  initFacilityTables(db);
   const store = new Store(db);
+  store.facility = new FacilityStore(db); // general (non-machine) faults – a separate tracker
   store.backfillEquipment();
   store.backfillCategories();
   return store;

@@ -150,16 +150,31 @@ export function startWhatsApp({ dataDir, pairingPhone = '', getGroupId, onMessag
       }
     });
 
+    async function saveMedia(raw, m, mediaKind) {
+      if (mediaKind !== 'image' && mediaKind !== 'audio') return null;
+      const buf = await downloadMediaMessage({ ...raw, message: m }, 'buffer', {}, { logger: waLogger, reuploadRequest: sock.updateMediaMessage });
+      const file = `${raw.key.id}.${EXT[mediaKind]}`;
+      fs.writeFileSync(path.join(mediaDir, file), buf);
+      return { kind: mediaKind, path: file };
+    }
+
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       if (type !== 'notify') return;
       const groupId = getGroupId();
       for (const raw of messages) {
         try {
           if (!raw.message || raw.key.fromMe) continue;
-          // Private chat with the bot (commands only, handled by onPrivate).
+          // Private chat with the bot: commands, and general (non-machine) faults.
           if (/@(s\.whatsapp\.net|lid)$/.test(raw.key.remoteJid || '')) {
-            const { text } = extract(unwrap(raw.message));
-            if (text) await onPrivate({ jid: raw.key.remoteJid, altJid: raw.key.remoteJidAlt || '', text, sender: raw.pushName || '' });
+            const pm = unwrap(raw.message);
+            const { text, quotedId, mediaKind } = extract(pm);
+            const media = await saveMedia(raw, pm, mediaKind);
+            if (text || media) {
+              await onPrivate({
+                id: raw.key.id, key: raw.key, raw, text, quotedId, media,
+                jid: raw.key.remoteJid, altJid: raw.key.remoteJidAlt || '', sender: raw.pushName || '',
+              });
+            }
             continue;
           }
           if (!groupId) {
@@ -170,16 +185,7 @@ export function startWhatsApp({ dataDir, pairingPhone = '', getGroupId, onMessag
           const m = unwrap(raw.message);
           const { text, quotedId, mediaKind } = extract(m);
 
-          let media = null;
-          if (mediaKind === 'image' || mediaKind === 'audio') {
-            const buf = await downloadMediaMessage({ ...raw, message: m }, 'buffer', {}, {
-              logger: waLogger,
-              reuploadRequest: sock.updateMediaMessage,
-            });
-            const file = `${raw.key.id}.${EXT[mediaKind]}`;
-            fs.writeFileSync(path.join(mediaDir, file), buf);
-            media = { kind: mediaKind, path: file };
-          }
+          const media = await saveMedia(raw, m, mediaKind);
           if (!text && !media) continue;
 
           const participant = raw.key.participantAlt?.endsWith('@s.whatsapp.net')

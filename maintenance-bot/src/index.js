@@ -9,6 +9,7 @@ import { createAgent, WELCOME_TEXT, privateCommand, createPriorityBroadcast } fr
 import { startWhatsApp } from './whatsapp.js';
 import { startScheduler, buildDailySummary } from './scheduler.js';
 import { startWatchdog } from './watchdog.js';
+import { createFacilityAgent, closedNotice } from './facility-agent.js';
 import { createWeb } from './web.js';
 
 const logger = console;
@@ -33,6 +34,7 @@ async function sendWelcomeOnce() {
 const classify =
   config.classifier === 'claude' ? createClassifier({ model: config.model, logger }) : createRulesClassifier();
 logger.info(`[agent] classifier: ${config.classifier === 'claude' ? `Claude (${config.model})` : 'offline rules'}`);
+const facilityAgent = createFacilityAgent({ facility: store.facility });
 const agent = createAgent({ store, classify, logger, feedback: config.groupFeedback, listReply: config.listReply });
 
 // Keep recent raw messages so replies can quote them.
@@ -44,16 +46,25 @@ const wa = startWhatsApp({
   pairingPhone: config.pairingPhone,
   getGroupId,
   logger,
-  // Private chat: read-only commands, answered only to members of the maintenance group.
-  onPrivate: async ({ jid, altJid, text, sender }) => {
-    const reply = privateCommand(store, text, sender);
-    if (!reply) return;
-    if (!(await wa.isGroupMember(getGroupId(), [jid, altJid]))) {
-      logger.warn(`[wa] private command from non-member ${sender || jid} ignored`);
+  // Private chat with the bot:
+  //  - commands of the machine system (קריאות, עדיפות, קריאה 12, עזרה) – maintenance-group members only
+  //  - everything else – a general (non-machine) fault, from anyone; "תקלות" lists them
+  onPrivate: async (pm) => {
+    const { jid, altJid, text, sender } = pm;
+    logger.info(`[wa] private ${sender}: ${(text || (pm.media ? `[${pm.media.kind}]` : '')).slice(0, 60)}`);
+    const reply = text ? privateCommand(store, text, sender) : null;
+    if (reply) {
+      if (await wa.isGroupMember(getGroupId(), [jid, altJid])) await wa.sendText(jid, reply);
+      else logger.warn(`[wa] private command from non-member ${sender || jid} ignored`);
       return;
     }
-    logger.info(`[wa] private ${sender}: ${text.slice(0, 40)}`);
-    await wa.sendText(jid, reply);
+    for (const a of facilityAgent(pm)) {
+      if (a.type === 'react') await wa.react(jid, pm.key, a.emoji);
+      else if (a.type === 'reply') {
+        const sentId = await wa.sendText(jid, a.text, pm.raw);
+        if (a.linkTicket) store.facility.linkMessage(sentId, a.linkTicket);
+      }
+    }
   },
   onRevoke: ({ id }) => {
     const r = agent.handleRevoke(id);
@@ -82,6 +93,13 @@ const wa = startWhatsApp({
 });
 
 startScheduler({ store, config, wa, getGroupId, logger });
+// General faults: tell the reporter when it is handled.
+store.facility.onClosed = (t) => {
+  if (!t.reporter_jid) return;
+  wa.sendText(t.reporter_jid, closedNotice(t))
+    .then(() => store.facility.markNotified(t.id))
+    .catch((e) => logger.warn('[facility] could not notify the reporter:', e.message));
+};
 if (config.priorityBroadcastDelaySec != null) {
   store.onRankChange = createPriorityBroadcast({
     store,

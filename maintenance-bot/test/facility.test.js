@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db.js';
+import { createFacilityAgent, formatFacilityList, isFacilityListCommand } from '../src/facility-agent.js';
+
+const setup = () => {
+  const store = openDb(':memory:');
+  const notified = [];
+  store.facility.onClosed = (t) => notified.push(t.id);
+  return { store, notified, handle: createFacilityAgent({ facility: store.facility }) };
+};
+const pm = (id, text, extra = {}) => ({ id, text, sender: 'דנה', jid: '9725@s.whatsapp.net', quotedId: null, media: null, ...extra });
+
+test('a private message opens a separate general fault, not a machine ticket', () => {
+  const { store, handle } = setup();
+  const [r] = handle(pm('1', 'המזגן בחדר האוכל לא מקרר'));
+  assert.match(r.text, /נפתחה תקלה ת-1/);
+  assert.equal(r.linkTicket, 1);
+  const t = store.facility.get(1);
+  assert.equal(t.category, 'ac'); assert.equal(t.reporter, 'דנה');
+  assert.equal(store.listTickets().length, 0, 'not in the machine tickets');
+  assert.equal(store.openTickets().length, 0);
+});
+
+test('follow-up details, replies, photos, closing by the reporter, chit-chat', () => {
+  const { store, handle, notified } = setup();
+  handle(pm('1', 'יש נזילה'));
+  assert.equal(handle(pm('2', 'בשירותים בקומה 2'))[0].emoji, '👍');
+  assert.match(store.facility.get(1).title, /יש נזילה – בשירותים בקומה 2/);
+  assert.equal(store.facility.get(1).category, 'plumbing');
+  store.facility.linkMessage('bot1', 1);
+  handle(pm('3', '', { media: { kind: 'image', path: '3.jpg' }, quotedId: 'bot1' }));
+  assert.ok(store.facility.events(1).some((e) => e.media_path === '3.jpg'));
+  assert.deepEqual(handle(pm('4', 'תודה!')), []);
+  assert.equal(handle(pm('5', 'תוקן', { quotedId: 'bot1' }))[0].emoji, '✅');
+  assert.equal(store.facility.get(1).status, 'closed');
+  assert.deepEqual(notified, [1], 'the reporter is told');
+});
+
+test('photo first, then the description; "תקלות" lists open general faults', () => {
+  const { store, handle } = setup();
+  const [ask] = handle(pm('1', '', { media: { kind: 'image', path: '1.jpg' } }));
+  assert.match(ask.text, /מה התקלה ואיפה/);
+  handle(pm('2', 'דלת היציאה למחסן לא נסגרת'));
+  const t = store.facility.get(1);
+  assert.equal(t.category, 'building');
+  assert.ok(store.facility.events(1).some((e) => e.media_path === '1.jpg'));
+  assert.ok(isFacilityListCommand('תקלות!'));
+  const [list] = handle(pm('3', 'תקלות', { jid: 'other@s.whatsapp.net' }));
+  assert.match(list.text, /תקלות כלליות פתוחות \(1\)\n1\. ת-1 דלת היציאה/);
+  assert.equal(formatFacilityList([]), '✅ אין תקלות כלליות פתוחות.');
+});
