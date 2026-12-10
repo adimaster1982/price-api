@@ -23,7 +23,9 @@ export function isFacilityListCommand(text) {
  * msg: { id, text, sender, jid, quotedId, media: {kind, path} | null }
  * returns actions: { type: 'reply', text, linkTicket? } | { type: 'react', emoji }
  */
-export function createFacilityAgent({ facility, followupMinutes = 10 }) {
+// A text sent within `followupMinutes` of the reporter's last message adds details to that fault;
+// a photo without text within `photoMinutes` is attached to it.
+export function createFacilityAgent({ facility, followupMinutes = 1, photoMinutes = 5 }) {
   const pending = new Map(); // jid -> [{ media, msgId }] photos waiting for a description
 
   function attach(ticketId, msg, media) {
@@ -45,11 +47,12 @@ export function createFacilityAgent({ facility, followupMinutes = 10 }) {
     const quoted = facility.ticketForMessage(msg.quotedId);
     const quotedTicket = quoted ? facility.get(quoted) : null;
     const recent = facility.recentBy(msg.jid, followupMinutes);
+    const recentForPhoto = facility.recentBy(msg.jid, photoMinutes);
 
     // A photo / voice note without text.
     if (!text) {
       if (!msg.media) return [];
-      const target = quotedTicket && quotedTicket.status !== 'closed' ? quotedTicket : recent;
+      const target = quotedTicket && quotedTicket.status !== 'closed' ? quotedTicket : recentForPhoto;
       if (target) {
         attach(target.id, msg, msg.media);
         facility.linkMessage(msg.id, target.id);

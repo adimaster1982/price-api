@@ -80,3 +80,12 @@ test('two different faults from the same person a few minutes apart stay separat
   assert.ok(store.facility.events(1).some((e) => e.media_path === '2.jpg'), 'first photo -> forklift');
   assert.ok(store.facility.events(2).some((e) => e.media_path === '4.jpg'), 'second photo -> door');
 });
+
+test('details join the previous fault only within a minute', () => {
+  const { store, handle } = setup();
+  handle(pm('1', 'יש נזילה'));
+  // pretend the first message was 2 minutes ago
+  store.facility.db.prepare('UPDATE f_tickets SET updated_at = ? WHERE id = 1').run(new Date(Date.now() - 120_000).toISOString());
+  const [r] = handle(pm('2', 'המזגן במשרד לא עובד'));
+  assert.match(r.text, /ת-2/, 'after a minute it is a new fault');
+});
