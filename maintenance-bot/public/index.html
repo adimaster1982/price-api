@@ -84,12 +84,6 @@
 </header>
 <main>
   <section id="setup" class="panel" hidden></section>
-  <section class="tiles" id="tiles"></section>
-  <section class="charts">
-    <div class="panel"><h2>תקלות לפי מכונה · 30 יום</h2><div id="byMachine"></div></div>
-    <div class="panel"><h2>תקלות לפי סוג · 30 יום</h2><div id="byCategory"></div></div>
-    <div class="panel"><h2>תקלות לפי סוג ציוד · 30 יום</h2><div id="byEqType"></div></div>
-  </section>
   <nav class="tabs" id="tabs"></nav>
   <section id="list"></section>
 </main>
@@ -147,36 +141,6 @@ async function loadStatus() {
   } else {
     setup.hidden = true;
   }
-}
-
-async function loadBreakdown() {
-  const a = await api('/api/analysis?days=30');
-  const machines = a.machines.slice(0, 8);
-  meters(document.getElementById('byMachine'), machines, {
-    name: (m) => m.machine, value: (m) => m.failures,
-    tip: (m) => `${m.machine}: ${m.failures} תקלות · פתוחות ${m.open} · MTTR ${dur(m.mttrHours)} · סוג נפוץ: ${m.topCategory}`,
-  });
-  meters(document.getElementById('byEqType'), a.eqTypes, {
-    name: (c) => c.label, value: (c) => c.failures,
-    tip: (c) => `${c.label}: ${c.failures} תקלות · MTTR ${dur(c.mttrHours)}`,
-  });
-  meters(document.getElementById('byCategory'), a.categories, {
-    name: (c) => c.label, value: (c) => c.failures,
-    tip: (c) => `${c.label}: ${c.failures} תקלות · MTTR ${dur(c.mttrHours)}`,
-  });
-}
-
-async function loadStats() {
-  const s = await api('/api/stats?days=30');
-  const active = s.byStatus.open + s.byStatus.in_progress + s.byStatus.waiting_parts;
-  const top = s.topMachines[0];
-  document.getElementById('tiles').innerHTML = [
-    [active, 'קריאות פעילות'],
-    [s.byStatus.waiting_parts, 'ממתינות לחלק'],
-    [s.opened, 'נפתחו ב-30 יום'],
-    [s.mttrHours == null ? '—' : s.mttrHours.toFixed(1) + ' ש\'', 'זמן תיקון ממוצע'],
-    [top ? esc(top.machine) : '—', top ? `הכי הרבה תקלות (${top.n})` : 'ציוד בעייתי'],
-  ].map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
 }
 
 function renderTabs() {
@@ -289,7 +253,8 @@ document.getElementById('newBtn').onclick = () => {
 };
 
 async function refresh() {
-  try { await Promise.all([loadStatus(), loadStats(), loadBreakdown(), loadList()]); } catch (e) { console.error(e); }
+  // This screen shows the tickets only; all 30-day summaries are in the MTTR / MTBF analysis.
+  try { await Promise.all([loadStatus(), loadList()]); } catch (e) { console.error(e); }
 }
 renderTabs();
 Promise.all([

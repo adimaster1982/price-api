@@ -96,6 +96,11 @@
   </section>
 
   <section class="grid">
+    <div class="panel"><h2>כל הציוד – לפי סוג ציוד</h2><div class="sub">כולל ציוד היקפי (מייבשים, ממנים…) · ריחוף מציג MTTR</div><div id="allEq"></div></div>
+    <div class="panel"><h2>כל הציוד – הכי הרבה תקלות</h2><div class="sub">מכונות, רובוטים וציוד היקפי</div><div id="allTop"></div></div>
+  </section>
+
+  <section class="grid">
     <div class="panel"><h2>סוגי תקלות</h2><div class="sub">מספר תקלות · ריחוף מציג MTTR</div><div id="cats"></div></div>
     <div class="panel"><h2>מי טיפל</h2><div class="sub">קריאות שנסגרו · ריחוף מציג MTTR</div><div id="handlers"></div></div>
   </section>
@@ -239,6 +244,16 @@ async function load() {
   });
   renderMatrix();
   renderTable();
+  // Every ticket (also standalone equipment), for the same period and fault-type filter.
+  const all = await api(`/api/analysis?level=equipment&days=${days}&category=${encodeURIComponent(category)}`);
+  meters(document.getElementById('allEq'), all.eqTypes, {
+    name: (c) => c.label, value: (c) => c.failures, label: (c) => c.failures,
+    tip: (c) => `${c.label}: ${c.failures} תקלות · MTTR ${dur(c.mttrHours)}`,
+  });
+  meters(document.getElementById('allTop'), all.machines.slice(0, 10), {
+    name: (m) => m.machine, value: (m) => m.failures, label: (m) => m.failures,
+    tip: (m) => `${m.machine}: ${m.failures} תקלות · פתוחות ${m.open} · MTTR ${dur(m.mttrHours)}${m.description ? ' · ' + m.description : ''}`,
+  });
 }
 
 document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => { level = b.dataset.level; if (level === 'wc') document.getElementById('wc').value = ''; load(); });
