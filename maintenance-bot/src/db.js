@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { categorize } from './categories.js';
+import { categorize, NON_METRIC_CATEGORIES } from './categories.js';
 import { detectEquipment } from './equipment.js';
 import { initFacilityTables, FacilityStore } from './facility.js';
 
@@ -183,10 +183,17 @@ export class Store {
     const params = [...values, t, ...(status === 'closed' ? [t, closer] : []), Number(id)];
     this.db.prepare(`UPDATE tickets SET ${sets}, updated_at = ?${extra} WHERE id = ?`).run(...params);
 
+    // A closed shop-floor-system (Matics) ticket leaves the history (restorable from "נמחקו").
+    const closedNow = status === 'closed' && ticket.status !== 'closed';
     for (const [k, v] of changes) {
       const label =
         k === 'status' ? `סטטוס: ${STATUS_HE[v]}` : k === 'priority' ? `דחיפות: ${PRIORITY_HE[v]}` : k === 'assignee' ? `אחראי: ${v}` : k === 'category' ? `סוג תקלה: ${v}` : `${k}: ${v}`;
       this.addEvent(id, k === 'status' ? 'status' : 'change', author, label);
+    }
+    const after = this.getTicket(id);
+    if (closedNow && NON_METRIC_CATEGORIES.includes(after.category) && !after.deleted_at) {
+      this.db.prepare('UPDATE tickets SET deleted_at = ? WHERE id = ?').run(now(), Number(id));
+      this.addEvent(id, 'deleted', 'מערכת', 'נסגרה והוסרה מההיסטוריה – מערכת רצפת ייצור (לא נכנסת למדדים)');
     }
     return this.getTicket(id);
   }
@@ -387,17 +394,17 @@ export class Store {
   stats(days = 30) {
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
     const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));
-    for (const r of this.db.prepare('SELECT status, COUNT(*) AS n FROM tickets WHERE deleted_at IS NULL GROUP BY status').all()) byStatus[r.status] = r.n;
-    const opened = this.db.prepare('SELECT COUNT(*) AS n FROM tickets WHERE created_at >= ? AND deleted_at IS NULL').get(since).n;
+    for (const r of this.db.prepare(`SELECT status, COUNT(*) AS n FROM tickets WHERE deleted_at IS NULL AND category NOT IN ('mes') GROUP BY status`).all()) byStatus[r.status] = r.n;
+    const opened = this.db.prepare(`SELECT COUNT(*) AS n FROM tickets WHERE created_at >= ? AND deleted_at IS NULL AND category NOT IN ('mes')`).get(since).n;
     const closedRows = this.db
-      .prepare('SELECT created_at, closed_at FROM tickets WHERE closed_at IS NOT NULL AND closed_at >= ? AND deleted_at IS NULL')
+      .prepare(`SELECT created_at, closed_at FROM tickets WHERE closed_at IS NOT NULL AND closed_at >= ? AND deleted_at IS NULL AND category NOT IN ('mes')`)
       .all(since);
     const mttrHours = closedRows.length
       ? closedRows.reduce((s, r) => s + (Date.parse(r.closed_at) - Date.parse(r.created_at)), 0) / closedRows.length / 3_600_000
       : null;
     const topMachines = this.db
       .prepare(
-        `SELECT machine, COUNT(*) AS n FROM tickets WHERE machine != '' AND created_at >= ? AND deleted_at IS NULL
+        `SELECT machine, COUNT(*) AS n FROM tickets WHERE machine != '' AND created_at >= ? AND deleted_at IS NULL AND category NOT IN ('mes')
          GROUP BY machine ORDER BY n DESC LIMIT 5`
       )
       .all(since);

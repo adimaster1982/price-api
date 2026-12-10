@@ -19,14 +19,21 @@ export const CATEGORIES = [
   { key: 'mechanical', label: 'מכונה – מכני', re: /(בורג|פיה|נוזל|דוחף|מפלט|נעילה|ברכיים|טוגל|מצמד|שבור|נשבר|סדוק|רעש|פלטה|עמוד|מוט|רצועה|שרשרת|מיסב|גלגל|רופף|משתחרר)/i },
 ];
 
+// Shop-floor system (Matics MES): handled like any ticket, but never counted in the metrics,
+// and removed from the history once closed.
+export const MES_RE = /(מטיקס|מאטיקס|מטיקס|מטיקאס|matics|matix|\bMES\b)/i;
+export const MES = { key: 'mes', label: 'מערכת רצפת ייצור (מטיקס)' };
+export const NON_METRIC_CATEGORIES = ['mes'];
+
 export const MACHINE_GENERAL = { key: 'machine_general', label: 'מכונה – תקלה כללית' };
 export const OTHER = { key: 'other', label: 'אחר' };
-export const CATEGORY_LABEL = Object.fromEntries([...CATEGORIES, MACHINE_GENERAL, OTHER].map((c) => [c.key, c.label]));
+export const CATEGORY_LABEL = Object.fromEntries([...CATEGORIES, MES, MACHINE_GENERAL, OTHER].map((c) => [c.key, c.label]));
 
 const BY_EQUIPMENT = { robot: 'robot', dryer: 'peripheral', color: 'peripheral', heater: 'peripheral', chiller: 'cooling' };
 
 /** text + optional context { eqType, machine } -> category key */
 export function categorize(text = '', { eqType = '', machine = '' } = {}) {
+  if (MES_RE.test(text)) return 'mes'; // any mention of Matics is a shop-floor-system ticket
   if (/(הוט ראנר|hot runner)/i.test(text)) return 'mold'; // the mold's heating system, not a peripheral heater
   // A setup request ("449 סטאפ רובוט") is planned work, not a breakdown – even when it names the robot.
   if (/(סטאפ|סט"פ|סט״פ|סטפ|סט אפ|\bsetup\b|\bset up\b|הסבה)/i.test(text)) return 'setup';
@@ -36,4 +43,4 @@ export function categorize(text = '', { eqType = '', machine = '' } = {}) {
   return OTHER.key;
 }
 
-export const ALL_CATEGORIES = [...CATEGORIES, MACHINE_GENERAL, OTHER];
+export const ALL_CATEGORIES = [...CATEGORIES, MES, MACHINE_GENERAL, OTHER];

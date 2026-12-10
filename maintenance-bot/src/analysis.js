@@ -3,7 +3,7 @@
 //   Downtime = time each ticket in the period was open (open tickets count until now).
 //   MTBF = (period length − downtime) / number of failures, per machine.
 //          Assumes the machine was meant to run the whole period (24/7); no production calendar.
-import { CATEGORY_LABEL } from './categories.js';
+import { CATEGORY_LABEL, NON_METRIC_CATEGORIES } from './categories.js';
 import { TYPES as EQ_TYPES, equipmentLabel } from './equipment.js';
 import { wcOrder } from './workcenters.js';
 
@@ -64,6 +64,7 @@ export function analyze(tickets, { days = 30, now = Date.now(), category = '', e
 
   const rows = tickets.filter((t) => {
     if (Date.parse(t.created_at) < since) return false;
+    if (NON_METRIC_CATEGORIES.includes(t.category)) return false; // e.g. Matics – handled, never measured
     if (category && t.category !== category) return false;
     if (!machineLevel) return !eqType || (t.eq_type || '') === eqType;
     const m = machineOf(t);

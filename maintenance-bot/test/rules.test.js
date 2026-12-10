@@ -194,3 +194,23 @@ test('a different kind of fault on the same machine opens its own ticket', async
   assert.equal((await ask('460 תוקן')).action, 'close');
   assert.equal((await ask('יש גם פלאש', { replyToTicket: 5 })).action, 'update', 'a Reply stays on its ticket');
 });
+
+test('Matics (shop-floor system): a ticket, never in the metrics, removed from history when closed', async () => {
+  const { openDb } = await import('../src/db.js');
+  const { createAgent } = await import('../src/agent.js');
+  const { analyze } = await import('../src/analysis.js');
+  const store = openDb(':memory:');
+  const agent = createAgent({ store, classify, logger: { info() {}, warn() {}, error() {} } });
+  const m = (id, text, quotedId = null) => ({ id, text, sender: 'x', senderPhone: '1', quotedId, media: null });
+  await agent.handleMessage(m('1', 'מכונה 227 מטיקס לא סופר כמות מוצרים'));
+  const t = store.getTicket(1);
+  assert.ok(t, 'ticket opened'); assert.equal(t.category, 'mes'); assert.equal(t.machine, 'מכונה 227');
+  await agent.handleMessage(m('2', '227 נזילת שמן'));
+  assert.equal(store.openTickets().length, 2, 'a real fault on the same machine is separate');
+  const a = analyze(store.ticketsSince('2000-01-01'), { days: 30, level: 'machine' });
+  assert.equal(a.total.failures, 1, 'Matics not counted');
+  assert.equal(store.stats(30).opened, 1);
+  await agent.handleMessage(m('3', 'תוקן', '1'));
+  assert.ok(store.getTicket(1).deleted_at, 'removed from history after closing');
+  assert.equal(store.listTickets({ status: 'deleted' })[0].id, 1, 'restorable');
+});
