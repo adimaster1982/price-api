@@ -85,7 +85,7 @@ const STATUS_EMOJI = { open: '📝', in_progress: '🔧', waiting_parts: '⏳', 
  */
 const STATUS_SHORT = { open: 'פתוחה', in_progress: 'בטיפול', waiting_parts: 'ממתינה', closed: 'סגורה' };
 
-/** One compact line: "1. #34 225 רנרים במוצרים · בטיפול דני" (no times – those are in the dashboard). */
+/** One compact line: "1. #34 225 רנרים במוצרים · דני" (who handles it, if anyone). */
 export function compactLine(t, i = 0) {
     const no = t.machine?.match(/\d{2,3}/)?.[0] || t.eq_number || '';
     const where = no || t.machine || ''; // "אולם B" has no number – keep the name
@@ -93,8 +93,8 @@ export function compactLine(t, i = 0) {
     let title = t.title.replace(/^רובוט – /, '').replace(new RegExp(`(מכונה\\s*)?\\b${no}\\b`), '').replace(/\s+/g, ' ').trim();
     if (title.length > 28) title = title.slice(0, 27) + '…';
     const urgent = t.priority === 'urgent' ? '🔴' : '';
-    const who = t.assignee ? ` ${t.assignee}` : '';
-    return `${t.order ?? i + 1}. #${t.id} ${urgent}${where ? `${where} ` : ''}${title} · ${STATUS_SHORT[t.status]}${who}`;
+    // No status and no times in WhatsApp lists – kept short; the dashboard shows both.
+    return `${t.order ?? i + 1}. #${t.id} ${urgent}${where ? `${where} ` : ''}${title}${t.assignee ? ` · ${t.assignee}` : ''}`;
   }
 
 /** The most compact list of open tickets, numbered by handling priority. */
