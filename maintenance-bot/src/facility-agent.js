@@ -1,5 +1,5 @@
 // Private messages to the bot -> general (non-machine) faults. Anyone may report.
-import { fLabel, F_STATUS_HE } from './facility.js';
+import { fLabel, F_STATUS_HE, fCategorize } from './facility.js';
 
 const CHITCHAT = /^(תודה|תודה רבה|שלום|היי|הי|בוקר טוב|ערב טוב|צהריים טובים|לילה טוב|אוקיי|אוקי|ok|okay|סבבה|מעולה|יופי|👍|🙏|❤️|😊)[\s!.,]*$/i;
 const CLOSE = /^(תוקן|תוקנה|טופל|טופלה|סגור|נסגר|בוצע|הסתדר|✅)[\s!.]*$/;
@@ -75,8 +75,11 @@ export function createFacilityAgent({ facility, followupMinutes = 10 }) {
       return [{ type: 'react', emoji: '👍' }];
     }
 
-    // A second message right after the first one ("יש נזילה" … "בשירותים בקומה 2"): more details.
-    if (recent) {
+    // A second message right after the first one ("יש נזילה" … "בשירותים בקומה 2"): more details –
+    // unless it is clearly a different fault ("מלגזה בקושי זזה" … "דלת המחסן לא נסגרת").
+    const msgCat = fCategorize(text);
+    const differentFault = recent && msgCat !== 'other' && recent.category !== 'other' && msgCat !== recent.category;
+    if (recent && !differentFault) {
       facility.addEvent(recent.id, 'update', msg.sender, text);
       if (recent.title.length <= 40 && !recent.title.includes(text)) facility.update(recent.id, { title: `${recent.title} – ${text}`.slice(0, 140) }, msg.sender);
       if (msg.media) attach(recent.id, msg, msg.media);
@@ -86,7 +89,7 @@ export function createFacilityAgent({ facility, followupMinutes = 10 }) {
     }
 
     // A new general fault.
-    const urgent = /(דחוף|מיידי|סכנה|שריפ|עשן|הצפה|קצר|מסוכן|פציע|נפגע)/.test(text);
+    const urgent = /(דחו[ףפ]|מיידי|סכנה|שריפ|עשן|הצפה|קצר|מסוכן|פציע|נפגע|בטיחות)/.test(text);
     const t = facility.create({ title: text.replace(/\s+/g, ' ').slice(0, 140), priority: urgent ? 'urgent' : 'normal', reporter: msg.sender, reporterJid: msg.jid });
     if (msg.media) attach(t.id, msg, msg.media);
     flush(msg.jid, t.id, msg);

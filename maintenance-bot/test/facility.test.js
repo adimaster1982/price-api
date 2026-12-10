@@ -65,3 +65,18 @@ test('every new general fault is sent to the facility manager, with the follow-u
   assert.equal(sent[0][0], '972586467212@s.whatsapp.net');
   assert.match(sent[0][1], /נפתחה תקלה כללית ת-1\nיש נזילה – בשירותים בקומה 2\nדיווח: דנה/);
 });
+
+test('two different faults from the same person a few minutes apart stay separate', () => {
+  const { store, handle } = setup();
+  handle(pm('1', 'מלגזה היגש 7753 תקלה חוזרת , מלגזה בקושי זזה'));
+  handle(pm('2', '', { media: { kind: 'image', path: '2.jpg' } }));
+  const [r] = handle(pm('3', 'דלת כניסה ויציאה ספקים/נהגים *במחסן* לא נסגרת - תקלה דחופה (לפי כללי בטיחות נתב״ג חייבת להיות סגורה + קודן)'));
+  assert.match(r.text, /נפתחה תקלה ת-2/);
+  handle(pm('4', '', { media: { kind: 'image', path: '4.jpg' } }));
+  const [lift, door] = [store.facility.get(1), store.facility.get(2)];
+  assert.equal(lift.category, 'vehicles'); assert.equal(door.category, 'building');
+  assert.equal(door.priority, 'urgent', '"דחופה" is urgent');
+  assert.doesNotMatch(lift.title, /דלת/);
+  assert.ok(store.facility.events(1).some((e) => e.media_path === '2.jpg'), 'first photo -> forklift');
+  assert.ok(store.facility.events(2).some((e) => e.media_path === '4.jpg'), 'second photo -> door');
+});
