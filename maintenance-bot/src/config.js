@@ -32,6 +32,9 @@ export const config = {
   alertAfterMin: num(env.ALERT_AFTER_MIN, 15),
   restartAfterMin: num(env.RESTART_AFTER_MIN, 30),
 
+  // General faults: who is told about every new one (e.g. the facility manager)
+  facilityNotifyPhones: (env.FACILITY_NOTIFY_PHONES || '').split(',').map((s) => s.replace(/\D/g, '')).map((s) => (s.startsWith('0') ? `972${s.slice(1)}` : s)).filter(Boolean),
+
   // Dashboard
   dashboardUser: env.DASHBOARD_USER || 'admin',
   dashboardPass: env.DASHBOARD_PASS || '',

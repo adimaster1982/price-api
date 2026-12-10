@@ -50,3 +50,18 @@ test('photo first, then the description; "תקלות" lists open general faults'
   assert.match(list.text, /תקלות כלליות פתוחות \(1\)\n1\. ת-1 דלת היציאה/);
   assert.equal(formatFacilityList([]), '✅ אין תקלות כלליות פתוחות.');
 });
+
+test('every new general fault is sent to the facility manager, with the follow-up details', async () => {
+  const { createNewFaultNotifier } = await import('../src/facility-agent.js');
+  const { store, handle } = setup();
+  const sent = [];
+  store.facility.onCreated = createNewFaultNotifier({ facility: store.facility, phones: ['972586467212'], delayMs: 40, send: async (jid, text) => sent.push([jid, text]) });
+  handle(pm('1', 'יש נזילה'));
+  handle(pm('2', 'בשירותים בקומה 2'));
+  handle(pm('3', 'המזגן לא עובד', { jid: 'x@s.whatsapp.net' }));
+  store.facility.remove(2, 'x'); // cancelled before the notice – not sent
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], '972586467212@s.whatsapp.net');
+  assert.match(sent[0][1], /נפתחה תקלה כללית ת-1\nיש נזילה – בשירותים בקומה 2\nדיווח: דנה/);
+});

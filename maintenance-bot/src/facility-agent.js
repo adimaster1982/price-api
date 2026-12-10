@@ -107,3 +107,31 @@ export function closedNotice(t) {
 }
 
 export { F_STATUS_HE };
+
+/**
+ * Tell the facility manager(s) about every new general fault. Sent after `delayMs`, so the
+ * details and photo the reporter sends right after the first message are included.
+ */
+export function createNewFaultNotifier({ facility, phones, send, delayMs = 90_000, logger = console }) {
+  return function onCreated(t) {
+    if (!phones.length) return;
+    setTimeout(async () => {
+      const cur = facility.get(t.id);
+      if (!cur || cur.deleted_at || cur.status === 'closed') return; // cancelled or solved meanwhile
+      const photos = facility.events(t.id).filter((e) => e.media_path).length;
+      const text =
+        `🏢 נפתחה תקלה כללית ${fLabel(cur.id)}${cur.priority === 'urgent' ? ' 🔴 דחופה' : ''}\n` +
+        `${cur.title}${cur.location ? `\n📍 ${cur.location}` : ''}\n` +
+        `דיווח: ${cur.reporter || '—'}${photos ? ` · 📷 ${photos}` : ''}`;
+      const reporter = String(cur.reporter_jid || '').split('@')[0];
+      for (const p of phones) {
+        if (p === reporter) continue; // the manager reported it himself
+        try {
+          await send(`${p}@s.whatsapp.net`, text);
+        } catch (e) {
+          logger.warn('[facility] could not notify about a new fault:', e.message);
+        }
+      }
+    }, delayMs);
+  };
+}

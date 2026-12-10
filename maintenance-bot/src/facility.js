@@ -64,6 +64,7 @@ export class FacilityStore {
   constructor(db) {
     this.db = db;
     this.onClosed = null; // (ticket) => notify the reporter
+    this.onCreated = null; // (ticket) => e.g. let the facility manager know
   }
 
   create({ title, location = '', category = '', priority = 'normal', reporter = '', reporterJid = '' }) {
@@ -76,7 +77,9 @@ export class FacilityStore {
       .run(title, location, category || fCategorize(`${title} ${location}`), ['urgent', 'normal', 'low'].includes(priority) ? priority : 'normal', reporter, reporterJid, t, t);
     const id = Number(res.lastInsertRowid);
     this.addEvent(id, 'created', reporter, title);
-    return this.get(id);
+    const created = this.get(id);
+    this.onCreated?.(created);
+    return created;
   }
 
   get(id) {

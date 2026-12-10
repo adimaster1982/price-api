@@ -9,7 +9,7 @@ import { createAgent, WELCOME_TEXT, privateCommand, createPriorityBroadcast } fr
 import { startWhatsApp } from './whatsapp.js';
 import { startScheduler, buildDailySummary } from './scheduler.js';
 import { startWatchdog } from './watchdog.js';
-import { createFacilityAgent, closedNotice } from './facility-agent.js';
+import { createFacilityAgent, closedNotice, createNewFaultNotifier } from './facility-agent.js';
 import { createWeb } from './web.js';
 
 const logger = console;
@@ -93,6 +93,13 @@ const wa = startWhatsApp({
 });
 
 startScheduler({ store, config, wa, getGroupId, logger });
+// General faults: tell the facility manager about each new one.
+store.facility.onCreated = createNewFaultNotifier({
+  facility: store.facility,
+  phones: config.facilityNotifyPhones,
+  logger,
+  send: (jid, text) => (wa.state.connected ? wa.sendText(jid, text) : Promise.reject(new Error('WhatsApp not connected'))),
+});
 // General faults: tell the reporter when it is handled.
 store.facility.onClosed = (t) => {
   if (!t.reporter_jid) return;
